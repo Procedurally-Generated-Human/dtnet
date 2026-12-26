@@ -1,0 +1,15 @@
+# t_many_hosts.yaml — far more hosts than routers: 5 servers and 90 clients on a
+# 50-router topology, all given as counts. Checks: routers with several clients
+# (each on its own link), two servers of a type sharing that type's clients, one
+# gaming session per client on its own ports, every client fed by its own server.
+name: test-many-hosts
+seed: 8000
+runs: 1
+duration_s: 60
+topology: gabriel/50/7
+
+hosts:
+  servers: {iperf: 2, video: 2, gaming: 1}
+  clients: {iperf: 60, vod: 12, lll: 10, gaming: 8}
+
+faults: none

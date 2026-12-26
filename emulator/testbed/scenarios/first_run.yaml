@@ -1,0 +1,11 @@
+# first_run.yaml: 40 s on 15 routers, all four applications, two faults.
+name: first-run
+seed: 77
+duration_s: 40
+topology: gabriel/15/0
+hosts:
+  servers: {iperf: 1, video: 1, gaming: 1}
+  clients: {iperf: 8, vod: 2, lll: 2, gaming: 2}
+faults:
+  - {kind: flap, link: busiest, start_s: 10, duration_s: 12, down_s: 2, up_s: 3}
+  - {kind: router, start_s: 25, duration_s: 8}

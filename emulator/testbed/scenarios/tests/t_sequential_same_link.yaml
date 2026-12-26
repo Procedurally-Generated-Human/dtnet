@@ -1,0 +1,35 @@
+# t_sequential_same_link.yaml — three faults back to back on the same link.
+# Checks: full revert between faults (netem line identical before/after each),
+# ramp shows intermediate delays, jitter and queue_limit land in netem,
+# flap cycles match down_s/up_s and end with the link up.
+name: test-sequential-same-link
+seed: 3000
+runs: 1
+duration_s: 80
+topology: gabriel/15/0
+
+faults:
+  - kind: loss
+    link: ["2", "7"]
+    start_s: 8
+    duration_s: 30
+    loss_pct: 4.0
+    burst_len: 6
+    direction: both
+  - kind: delay
+    link: ["2", "7"]
+    start_s: 40
+    duration_s: 12
+    extra_delay_ms: 120
+    jitter_ms: 10
+    ramp_s: 4
+    queue_limit: 500
+    direction: both
+  - kind: flap
+    link: ["2", "7"]
+    start_s: 54
+    duration_s: 14
+    down_s: 2.0
+    up_s: 3.0
+    jitter: 0.2
+    seed: 1

@@ -1,0 +1,11 @@
+# t_default_hosts.yaml — the default host settings (one server per type, as many
+# clients as routers, types by weight, clients mostly on the rim of the network)
+# on a fixed topology, no faults. Checks: the plan in the manifest is what was
+# built and what carried the traffic.
+name: test-default-hosts
+seed: 8100
+runs: 1
+duration_s: 60
+topology: gabriel/20/1
+
+faults: none

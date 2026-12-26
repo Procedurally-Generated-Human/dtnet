@@ -1,0 +1,11 @@
+# servers_on_dead_ends: false on a topology with three dead-end routers (3, 6, 18) and as many servers as there are
+# other routers: every one of those 17 gets a server, the dead ends none. Clients may sit anywhere.
+name: edge-no-dead-end-servers
+seed: 4300
+duration_s: 30
+topology: gabriel/20/1
+hosts:
+  placement: {servers_on_dead_ends: false}
+  servers: {iperf: 6, video: 6, gaming: 5}
+  clients: {iperf: 8, vod: 3, lll: 3, gaming: 3}
+faults: none

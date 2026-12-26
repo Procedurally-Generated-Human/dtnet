@@ -1,0 +1,10 @@
+# video only: no bulk and no gaming clients.
+name: edge-video-only
+seed: 9103
+duration_s: 30
+topology: gabriel/15/0
+hosts:
+  servers: {iperf: 0, video: 2, gaming: 0}
+  placement: uniform          # clients on many routers, so that some link has a host on both ends for the congestion fault
+  clients: {iperf: 0, vod: 7, lll: 6, gaming: 0}
+faults: [{kind: congestion, link: busiest, start_s: 10, duration_s: 10, overload: 3.0, n_flows: 8}]

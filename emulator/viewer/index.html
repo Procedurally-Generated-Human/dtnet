@@ -1,0 +1,2386 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>dtnet Run Viewer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one-screen instrument. Flat panels split by hairlines: lists | map | inspector, timeline along the bottom.
+   Light theme only, by choice. Chrome is neutral; hue is reserved for data: client kind, servers (magenta), how full a link is (grey to amber to red), selection (violet),
+   and the things of a comparison (--k0 to --k4). */
+:root{
+  --bg:#eceff0; --panel:#f8f9f9; --ink:#14191c; --ink2:#49535a; --muted:#7f8a91; --hair:#d5dadd; --grid:#e4e8ea;
+  --c-iperf:#2a78d6; --c-video:#eb6834; --c-gaming:#1baf7a; --c-server:#b23a8e;
+  --sel:#6250d6; --k0:#c81e82; --k1:#1c6fd6; --k2:#e07b00; --k3:#0e9f6e; --k4:#7a5c3e; --crit:#d03b3b; --idle:#c5ccd1; --node:#2c3b47;
+  --d-lo:#9aa6ae; --d-mid:#e6ae1c; --d-hi:#d5342a;   /* queue fill: empty, half full, full */
+  color-scheme:light;
+  --f-ui:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-label:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 var(--f-ui);
+  display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;padding-block:10px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--sel);outline-offset:1px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.lab{font:600 12px/1.15 var(--f-ui);color:var(--ink2)}
+
+/* top bar */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
+.bar h1{margin:0;font:600 17px/1 var(--f-label);letter-spacing:.01em}
+.bar h1 span{color:var(--muted);font-weight:500}
+#run{font:500 13px var(--f-mono)}
+.badge{font:500 11px/1 var(--f-ui);border:1px solid var(--hair);color:var(--ink2);padding:3px 6px;white-space:nowrap}
+.badge.warn{border-color:var(--ink2);color:var(--ink)}
+[hidden]{display:none!important}
+.files{display:flex;gap:10px;margin-left:auto;align-items:center;flex-wrap:wrap}
+.menu{position:relative}
+.menu summary{list-style:none;cursor:pointer;border:1px solid var(--hair);background:var(--panel);padding:5px 10px;display:flex;gap:8px;align-items:center;color:var(--ink2);user-select:none}
+.menu summary::-webkit-details-marker{display:none}
+.menu summary::after{content:"";border:4px solid transparent;border-top-color:var(--ink2);margin-top:4px}
+.menu summary:hover,.menu[open] summary{border-color:var(--ink2);color:var(--ink)}
+.menu .pop{position:absolute;right:0;top:calc(100% + 4px);z-index:6;background:var(--panel);border:1px solid var(--ink2);padding:10px 12px;display:grid;gap:8px;min-width:236px;box-shadow:0 6px 18px rgb(20 25 28 / .12)}
+#recs{gap:1px;padding:6px;width:min(400px,calc(100vw - 32px));max-height:min(72vh,600px);overflow-y:auto}
+#recs .lab{padding:10px 8px 5px}
+.rec{display:grid;gap:3px;text-align:left;border:0;background:none;padding:7px 8px;cursor:pointer;font:inherit;min-width:0}
+.rec b{font:500 13px var(--f-ui);color:var(--ink)}
+.rec span{font:11px/1.35 var(--f-mono);color:var(--ink2);overflow-wrap:anywhere}
+.rec:hover{background:var(--hair)}
+.rec[aria-pressed="true"]{background:var(--ink)}
+.rec[aria-pressed="true"] b,.rec[aria-pressed="true"] span{color:var(--panel)}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.btn{border:1px solid var(--ink);background:var(--ink);color:var(--panel);padding:6px 12px;font-weight:500;cursor:pointer}
+.btn:hover{opacity:.85}
+.doclink{border:1px solid var(--hair);background:var(--panel);padding:5px 10px;color:var(--ink2);text-decoration:none;display:flex;align-items:center;gap:6px;border-radius:5px}
+.doclink:hover{border-color:var(--ink2);color:var(--ink)}
+#note{flex-basis:100%;color:var(--ink2);display:flex;gap:8px;align-items:baseline}
+#note:empty{display:none}   /* a second line only when something went wrong */
+#note code{font:12px var(--f-mono);color:var(--ink)}
+#note b{font:600 12px var(--f-ui);border:1px solid var(--ink2);padding:1px 5px;white-space:nowrap}
+#note.err{color:var(--crit)} #note.err b{border-color:var(--crit)}
+
+/* main panels */
+/* the metrics panel on the left (what the run is comes first), the map in the middle, the lists of hosts and routers on the right */
+main{display:grid;grid-template-columns:var(--rw,372px) minmax(0,1fr) var(--lw,236px);gap:1px;background:var(--hair);border:1px solid var(--hair);min-height:0}
+main>*{background:var(--panel);min-width:0;min-height:0;display:flex;flex-direction:column}
+#insp .scroll{scrollbar-gutter:stable}
+/* the side panels are resized by dragging their inner edge */
+#lists,#insp{position:relative}
+.grip{position:absolute;top:0;bottom:0;width:11px;z-index:4;cursor:col-resize;touch-action:none}
+#lists .grip{left:-6px}
+#insp .grip{right:-6px}
+.grip::after{content:"";position:absolute;inset:0 4px;background:var(--sel);opacity:0}
+.grip:hover::after,.grip.on::after,.grip:focus-visible::after{opacity:1}
+.grip:focus-visible{outline:0}
+body.sizing{cursor:col-resize;user-select:none}
+.phead{padding:9px 12px;border-bottom:1px solid var(--hair);font:600 13px/1 var(--f-ui);color:var(--ink)}
+.tabs{display:flex;border-bottom:1px solid var(--hair)}
+.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:9px 6px 7px;cursor:pointer;
+  font:600 12.5px/1 var(--f-ui);color:var(--muted)}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.scroll{overflow:auto;flex:1;min-height:0}
+.grp{display:flex;justify-content:space-between;gap:8px;padding:10px 10px 4px;position:sticky;top:0;z-index:1;background:var(--panel)}
+.grp .mono{font-size:10px;color:var(--muted)}
+.row{display:grid;grid-template-columns:16px 1fr auto;gap:7px;align-items:center;width:100%;border:0;background:none;text-align:left;
+  padding:3px 10px;cursor:pointer;font:400 12px var(--f-mono);font-variant-numeric:tabular-nums}
+.row:hover{background:var(--grid)}
+.row.on{background:var(--grid);box-shadow:inset 2px 0 0 var(--sel)}
+.row .v{color:var(--ink2)}
+.row .ubar{width:54px;height:4px;background:var(--grid);position:relative}
+.row:hover .ubar,.row.on .ubar{background:var(--hair)}
+.row .ubar u{position:absolute;inset:0 auto 0 0;background:var(--ink2)}
+.irow{grid-template-columns:1fr auto minmax(38px,auto)}
+.irow .v{text-align:right}
+.row i{font-style:normal;color:var(--muted);margin-left:7px;font-size:11px}
+.rrow{grid-template-columns:8px 1fr auto minmax(38px,auto)}
+.rrow .rn{display:flex;align-items:center;gap:7px;min-width:0}
+.rrow .v{text-align:right}
+.car{width:0;height:0;border:4px solid transparent;border-left:5px solid var(--ink2);border-right:0}
+.rrow[aria-expanded="true"] .car{transform:rotate(90deg)}
+.kids{border-left:1px solid var(--hair);margin-left:13px}
+.kids .row{padding-left:11px}
+.kids .row>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kids .ubar{width:36px}
+
+/* the lists' tools: find anything by name, and the order of the rows */
+.find{position:relative;border-bottom:1px solid var(--hair)}
+.find input{display:block;width:100%;min-width:0;border:0;background:none;padding:9px 32px 8px 31px;font:12px var(--f-mono);color:var(--ink);outline:0}
+.find input::placeholder{color:var(--muted);font-family:var(--f-ui)}
+.find:focus-within{box-shadow:inset 0 -2px 0 var(--sel)}
+.find>svg{position:absolute;left:11px;top:50%;margin-top:-6.5px;color:var(--muted);pointer-events:none}
+.find:focus-within>svg{color:var(--ink)}
+.find kbd{position:absolute;right:9px;top:50%;margin-top:-9px;min-width:18px;height:18px;padding:0 4px;border:1px solid var(--hair);font:11px/16px var(--f-mono);color:var(--muted);text-align:center;pointer-events:none}
+.find:focus-within kbd{display:none}
+#find-x{position:absolute;right:5px;top:50%;margin-top:-11px;width:22px;height:22px;border:0;background:none;color:var(--ink2);cursor:pointer;font-size:16px;line-height:1;padding:0}
+#find-x:hover{background:var(--grid);color:var(--ink)}
+.sortbar{display:flex;align-items:center;gap:7px;padding:5px 8px 5px 10px;border-bottom:1px solid var(--hair)}
+.sortbar select{flex:1;min-width:0;background:var(--panel);border:1px solid var(--hair);padding:3px 4px;font-family:var(--f-mono);font-size:12px}
+#sort-dir{flex:none;width:24px;height:24px;border:1px solid var(--hair);background:var(--panel);color:var(--ink2);cursor:pointer;display:grid;place-items:center;padding:0}
+#sort-dir:hover{border-color:var(--muted);color:var(--ink)}
+#sort-dir svg{transition:transform .15s}
+#sort-dir[data-up="1"] svg{transform:rotate(180deg)}
+#list{overflow-anchor:none}
+.row.cmpd{box-shadow:inset 3px 0 0 var(--k);background:color-mix(in srgb,var(--k) 9%,transparent)}
+.frow{grid-template-columns:16px minmax(0,1fr)}
+.frow>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frow.act{background:var(--grid)}
+.frow mark{background:none;color:inherit;font-weight:500;box-shadow:inset 0 -2px 0 var(--sel)}
+.more{padding:4px 10px 2px 33px;color:var(--muted);font-size:11px}
+.nores{padding:14px 12px;display:grid;gap:6px}
+.nores b{font-weight:500;overflow-wrap:anywhere}
+.nores span{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+
+/* Faults. The Faults tab lists them in the order they happen: when, what, where, a few words on its settings and who
+   was on it, and a bar that places it in the run. Red (--crit) is theirs alone. */
+.row.flt{grid-template-columns:44px 16px minmax(0,1fr);gap:3px 7px;padding:8px 10px 9px;border-bottom:1px solid var(--grid)}
+.flt .fw{color:var(--ink2);text-align:right}
+.flt .fic{display:grid}
+.flt .fn{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flt .fn b{font:500 12.5px var(--f-ui);color:var(--ink)}
+.flt .fs{grid-column:3;color:var(--ink2);font:11.5px/1.3 var(--f-ui)}
+.flt .ftr{grid-column:1/4;position:relative;height:5px;background:var(--grid);margin-top:4px}
+.row.flt:hover .ftr,.row.flt.on .ftr{background:var(--hair)}
+.flt .ftr u{position:absolute;top:0;bottom:0;min-width:2px;background:var(--crit)}
+.flt .ftr u.all{opacity:.28}
+.flt .ftr s{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:var(--sel)}
+.flt.past .fw,.flt.past .fn b{color:var(--muted)}
+.flt.act{background:color-mix(in srgb,var(--crit) 9%,var(--panel));box-shadow:inset 3px 0 0 var(--crit)}
+.flt.act.on{box-shadow:inset 3px 0 0 var(--sel)}
+.nofault{margin:0;padding:14px 12px}
+/* the faults in place at the playhead, named in the map's top left corner */
+#faultnow{position:absolute;left:10px;top:8px;z-index:2;display:grid;gap:4px;justify-items:start;pointer-events:none}
+.fnow{pointer-events:auto;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--crit);background:var(--panel);color:var(--ink);padding:3px 10px 3px 6px;
+  font:500 12px var(--f-ui);cursor:pointer;box-shadow:0 2px 8px rgb(20 25 28 / .1)}
+.fnow i{font:400 11px var(--f-mono);font-style:normal;color:var(--ink2)}
+.fnow:hover{background:color-mix(in srgb,var(--crit) 9%,var(--panel))}
+.lnk{border:0;background:none;padding:0;font:inherit;color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:3px}
+.lnk:hover{text-decoration-color:var(--ink)}
+.kdot{flex:none;width:9px;height:9px;border-radius:50%}
+
+/* pointing at a red band of the island's timeline: the faults in place there, each a button that opens it */
+#tlpop{position:absolute;bottom:calc(100% + 7px);left:0;z-index:3;display:grid;gap:1px;min-width:200px;max-width:min(330px,92vw);background:var(--panel);border:1px solid var(--crit);padding:4px;
+  box-shadow:0 6px 18px rgb(20 25 28 / .16)}
+#tlpop::after{content:"";position:absolute;left:0;right:0;top:100%;height:9px}      /* keeps it open while the pointer crosses over from the chart */
+#tlpop .lab{padding:5px 6px 4px}
+.tlf{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;border:0;background:none;text-align:left;padding:4px 6px;cursor:pointer;font:500 12px var(--f-ui);color:var(--ink)}
+.tlf span:first-of-type{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tlf i{font:400 11px var(--f-mono);font-style:normal;color:var(--ink2);margin-left:7px}
+.tlf .tm{font:400 11px var(--f-mono);color:var(--muted);white-space:nowrap}
+.tlf:hover{background:color-mix(in srgb,var(--crit) 10%,var(--panel))}
+/* a fault's clients and what the traceroutes say about each one's path: a line per client, opened for the paths */
+.rr{border-bottom:1px solid var(--grid)}
+.rr summary{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 2px;cursor:pointer;list-style:none;font:12px var(--f-mono)}
+.rr summary::-webkit-details-marker{display:none}
+.rr summary:hover{background:var(--grid)}
+.rr[open] summary .car{transform:rotate(90deg)}
+.rr .rn{display:flex;align-items:center;gap:7px;min-width:0}
+.rr .st{font:11.5px var(--f-ui);color:var(--muted);text-align:right}
+.rr .st.ch{color:var(--ink)}
+.rr .steps{display:grid;gap:12px;padding:6px 0 12px 16px}
+.rr .when{font:11px var(--f-mono);color:var(--muted)}
+.rr .route{margin-top:11px}
+.rhop.flt{color:var(--crit)}
+.rhop.flt i{height:0;margin-top:-1.5px;background:none;border-top:3px dotted currentColor}
+
+/* map */
+.maphead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:6px 10px;border-bottom:1px solid var(--hair)}
+/* an on/off switch: a track with a knob, then its label */
+.sw{position:relative;border:0;background:none;padding:3px 0 3px 33px;cursor:pointer;color:var(--ink2);white-space:nowrap}
+.sw::before{content:"";position:absolute;left:0;top:50%;width:26px;height:14px;margin-top:-7px;border-radius:7px;background:var(--muted)}
+.sw::after{content:"";position:absolute;left:2px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--panel)}
+.sw[aria-checked="true"]{color:var(--ink)}
+.sw[aria-checked="true"]::before{background:var(--ink)}
+.sw[aria-checked="true"]::after{left:14px}
+.seg{display:flex;border:1px solid var(--hair)}
+.seg button{border:0;background:none;padding:4px 10px;cursor:pointer;color:var(--ink2)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.seg button:disabled{color:var(--muted);cursor:not-allowed;opacity:.6}
+.maphead label{display:flex;align-items:center;gap:6px;color:var(--ink2)}
+.maphead select{background:var(--panel);border:1px solid var(--hair);padding:3px 4px;font-family:var(--f-mono);font-size:12px}
+.rampkey{display:flex;align-items:center;gap:6px;font:11px var(--f-mono);color:var(--ink2)}
+.rampkey b{font:500 12px var(--f-ui);color:var(--ink)}
+.rampkey i{width:70px;height:7px;background:linear-gradient(90deg,var(--d-lo),var(--d-mid) 50%,var(--d-hi))}
+.rampkey i.wedge{height:11px;background:var(--ink2);clip-path:polygon(0 45%,100% 0,100% 100%,0 55%)}
+.mapbox{position:relative;flex:1;min-height:0}
+.mapbox>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#relayout{margin-left:auto;border:1px solid var(--hair);background:var(--panel);padding:3px 10px;cursor:pointer;color:var(--ink2);font:inherit}
+#relayout:hover{color:var(--ink);border-color:var(--muted)}
+/* the legend: a small button in the map's top right corner; pressed, it opens a card with what the icons are and what
+   colour and width mean. It takes no room from the map. */
+#legend{position:absolute;right:10px;top:8px;z-index:2;display:grid;gap:6px;justify-items:end}
+#legend-btn{border:1px solid var(--hair);background:var(--panel);color:var(--ink2);padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}
+#legend-btn:hover{color:var(--ink);border-color:var(--muted)}
+#legend-btn[aria-expanded="true"]{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+#keybar{display:grid;gap:10px;background:var(--panel);border:1px solid var(--hair);padding:10px 12px;box-shadow:0 8px 24px rgb(20 25 28 / .16)}
+.key{display:grid;gap:6px;color:var(--ink2);font-size:11px}
+.ramps{display:grid;gap:7px;padding-top:10px;border-top:1px solid var(--hair)}
+.key span{display:flex;align-items:center;gap:7px}
+.row svg,.chip svg,.key svg{flex:none}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--panel);padding:6px 8px;font:11px/1.5 var(--f-mono);white-space:pre;z-index:3;max-width:300px;overflow:hidden;text-overflow:ellipsis;border-radius:5px}
+
+/* inspector */
+.ihead{padding:10px 12px 8px;border-bottom:1px solid var(--hair)}
+.ihead h2{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font:600 18px/1.2 var(--f-ui)}
+#i-title{font:500 18px/1.2 var(--f-mono);overflow-wrap:anywhere}
+.ibody{padding:4px 12px 14px}
+.sec{margin:14px 0 2px}
+.chart{padding:7px 0 0}
+.chart .hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font:12px var(--f-mono)}
+.chart .hd span:first-child{color:var(--ink2);min-width:0;overflow-wrap:anywhere}
+.chart .hd .val{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chart canvas{display:block;width:100%;height:66px;cursor:crosshair;margin-top:2px}
+.dash{display:inline-block;width:14px;border-top:1.5px dashed var(--muted);vertical-align:middle;margin:0 3px 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.chip{font:11px var(--f-mono);border:1px solid var(--hair);padding:2px 6px;background:none;color:var(--ink);display:inline-flex;gap:5px;align-items:center}
+button.chip{cursor:pointer} button.chip:hover{border-color:var(--ink2)}
+.none{color:var(--muted);font-size:12px}
+/* what a run is: short label and value pairs, no sentences */
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:7px 0 0;font:12px var(--f-mono)}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
+.hint{margin:8px 0 0;line-height:1.4}
+.nrow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr) 58px 50px;gap:8px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--grid);background:none;
+  text-align:left;padding:5px 2px;font:12px var(--f-mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+button.nrow{cursor:pointer} button.nrow:hover{background:var(--grid)}
+.nrow span:nth-child(n+3){text-align:right} .nrow span:nth-child(2){color:var(--ink2)}
+.nhead{margin-top:6px;font-size:10px;color:var(--muted);border-bottom-color:var(--hair)} .nhead span:nth-child(2){color:var(--muted)}
+.seg .seglab{padding:4px 8px;color:var(--muted);border-right:1px solid var(--hair);font:600 12px/1.6 var(--f-ui)}
+
+/* a client's path: the nodes its data passes, joined by arrows. An arrow is the egress interface of the node it leaves,
+   in the colour of that link's load, as on the map. */
+.route{display:flex;flex-wrap:wrap;align-items:center;gap:12px 0;margin-top:12px}
+.rseg{display:inline-flex;align-items:center}
+.rnode{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;min-width:24px;border:0;border-radius:12px;background:var(--node);color:var(--panel);
+  font:500 11px var(--f-mono);padding:0 7px}
+.rnode.end{background:none;color:var(--ink);padding:0 1px;border-radius:0}
+.rnode.me{font-weight:600}
+button.rnode{cursor:pointer}
+button.rnode:hover{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--sel)}
+.rhop{flex:none;position:relative;width:40px;height:24px;border:0;background:none;padding:0;cursor:pointer;color:var(--c,var(--idle))}
+.rhop span{position:absolute;left:0;right:6px;top:-4px;text-align:center;font:9px/1 var(--f-mono);color:var(--muted)}
+.rhop i{position:absolute;left:3px;right:9px;top:50%;height:3px;margin-top:-1.5px;background:currentColor}
+.rhop i::after{content:"";position:absolute;right:-7px;top:-3.5px;border:5px solid transparent;border-left:7px solid currentColor;border-right:0}
+.rhop:hover span{color:var(--ink)}
+.rhop:hover i{height:5px;margin-top:-2.5px}
+.rhop:hover i::after{top:-2.5px}
+.rgap{color:var(--muted);padding:0 6px}
+
+/* Comparing is a mode of the metrics panel: while it is on, each thing clicked joins the set (or leaves it) and gets a
+   colour of its own, used for its lines in the charts, its mark on the map and its row in the lists. */
+.phead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px 5px 12px;min-height:36px}
+#cmp-btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--ink2);background:var(--panel);color:var(--ink);padding:4px 11px 4px 8px;cursor:pointer;
+  font:500 12.5px/1.25 var(--f-ui);letter-spacing:0;text-transform:none;white-space:nowrap}
+#cmp-btn:hover{border-color:var(--ink);background:var(--grid)}
+#cmp-btn[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--panel);padding-left:11px}
+#cmp-btn[aria-pressed="true"] svg{display:none}
+#cmp{display:grid;gap:8px;margin-top:8px}
+.cchips{display:flex;flex-wrap:wrap;gap:5px}
+.cchip{display:inline-flex;align-items:stretch;min-width:0;max-width:100%;border:1px solid var(--k);background:color-mix(in srgb,var(--k) 8%,var(--panel))}
+.cchip button{border:0;background:none;cursor:pointer;color:var(--ink);font:500 12px var(--f-mono);padding:3px 7px}
+.cchip .cn{display:inline-flex;align-items:center;gap:7px;min-width:0;padding-right:4px}
+.cchip .cn i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--k)}
+.cchip .cx{color:var(--ink2);font-size:15px;line-height:1;padding:0 7px 1px 4px}
+.cchip button:hover{background:color-mix(in srgb,var(--k) 20%,var(--panel))}
+.chint{margin:0;color:var(--muted);font-size:12px}
+.chint.big{color:var(--ink);font-size:13px;font-weight:500;padding:9px 10px;background:var(--grid);box-shadow:inset 3px 0 0 var(--ink)}
+.thead{display:flex;align-items:baseline;gap:8px;margin:22px 0 -6px;padding-top:8px;border-top:2px solid var(--k);font:500 14px var(--f-mono)}
+.thead span{font:11px var(--f-ui);color:var(--muted)}
+.chart .hd{flex-wrap:wrap}
+.chart .hd .val{margin-left:auto}
+.chart .val span+span::before{content:"·";color:var(--muted);margin:0 5px}
+
+/* timeline */
+/* The timeline is an island over the map, bottom centre. Its plot has a fixed length (about that of
+   the inspector's charts at the default panel width; it does not follow the panel when that is resized). The map keeps
+   the strip under the island free (KEYH in the script). */
+footer{position:absolute;left:0;right:0;bottom:14px;width:fit-content;margin-inline:auto;z-index:2;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;
+  max-width:calc(100% - 20px);background:var(--panel);border:1px solid var(--hair);border-radius:8px;padding:8px 14px 8px;box-shadow:0 8px 24px rgb(20 25 28 / .16)}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}   /* the play button in the exact middle: speed on its left, the time on its right */
+#play{width:76px;height:26px;border:1px solid var(--ink);border-radius:5px;background:var(--ink);color:var(--panel);cursor:pointer;display:grid;place-items:center;padding:0}
+#play svg{width:13px;height:13px;fill:currentColor}
+#play:hover{opacity:.85}
+#play:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#speed{justify-self:end;background:var(--panel);border:1px solid var(--hair);border-radius:5px;padding:3px 3px;font-family:var(--f-mono);font-size:11px}
+#clock{justify-self:start;font:500 12px var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+#clock small{color:var(--muted);font-weight:400;font-size:11px}
+#clock span{display:inline-block;text-align:right}
+#tl{display:block;width:336px;max-width:100%;height:60px;cursor:crosshair;touch-action:none}
+body.drag::after{content:"Drop the run's files";position:fixed;inset:10px;border:2px dashed var(--sel);background:color-mix(in srgb,var(--panel) 88%,transparent);
+  display:grid;place-items:center;font:600 20px var(--f-label);z-index:9}
+
+/* corners: 5 px on controls, 8 px on cards and on the frame around the three panels */
+.menu summary,.btn,.badge,#note b,.sortbar select,#sort-dir,#cmp-btn,.maphead select,#relayout,.chip,.cchip,#legend-btn,.fnow,.rec,.tlf,.seg,.find kbd,.chint.big{border-radius:5px}
+main,.menu .pop,#keybar,#tlpop{border-radius:8px}
+main{overflow:hidden}
+.cchip{overflow:hidden}
+@media (max-width:920px){
+  html,body{height:auto}
+  body{display:flex;flex-direction:column;padding-bottom:calc(134px + env(safe-area-inset-bottom,0px))}   /* room for the timeline bar */
+  main{grid-template-columns:minmax(0,1fr)}
+  #lists{order:-2} main>section{order:-1}   /* stacked: the lists, the map, then the metrics, as before */
+  .mapbox{flex:none;height:380px}
+  #lists .scroll{max-height:220px}
+  /* narrow screens: the map is too small to carry the island, so the timeline is a bar fixed to the bottom of the screen */
+  .grip{display:none}
+  footer{position:fixed;left:0;right:0;bottom:0;width:auto;margin:0;z-index:5;max-width:none;border-width:1px 0 0;border-radius:0;box-shadow:0 -6px 18px rgb(20 25 28 / .12);
+    padding:8px max(16px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  #tl{width:100%}
+  .files{margin-left:0}
+  .menu .pop{right:auto;left:0}
+}
+</style>
+
+<header class="bar">
+  <h1>dtnet <span>run viewer</span></h1>
+  <span id="run"></span>
+  <span class="badge" id="kind" hidden></span>
+  <div class="files">
+    <details class="menu" id="recmenu" hidden>
+      <summary>Recorded runs</summary>
+      <div class="pop" id="recs"></div>
+    </details>
+    <details class="menu" id="exmenu">
+      <summary id="exlabel">Examples</summary>
+      <div class="pop">
+        <div class="prow"><span class="lab">Routers</span>
+          <div class="seg" id="demos"><button type="button" data-n="10" aria-pressed="false">10</button><button type="button" data-n="20" aria-pressed="false">20</button><button type="button" data-n="50" aria-pressed="false">50</button></div>
+        </div>
+        <div class="prow"><span class="lab">Traffic</span>
+          <div class="seg" id="loads"><button type="button" data-h="0" aria-pressed="false">normal</button><button type="button" data-h="1" aria-pressed="false">heavy</button></div>
+        </div>
+      </div>
+    </details>
+    <button class="btn" id="open" type="button">Open run file</button>
+    <input type="file" id="file" multiple hidden accept=".json,.gz,.txt,.csv">
+    <!-- The documentation site: the same address as site_url in zensical.toml (tools/prebuild.py checks). -->
+    <a class="doclink" id="docs" href="https://procedurally-generated-human.github.io/dtnet/" target="_blank" rel="noopener"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Docs</a>
+  </div>
+  <div id="note"></div>
+</header>
+
+<main>
+  <aside id="insp">
+    <div class="grip" id="grip-r" role="separator" aria-orientation="vertical" aria-label="Width of the metrics panel" tabindex="0"></div>
+    <div class="phead"><span>Metrics</span>
+      <button id="cmp-btn" type="button" aria-pressed="false" title="Compare (Shift-click)"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.2h10.5M9.6 2.3l2.9 2.9-2.9 2.9M14 10.8H3.5M6.4 7.9l-2.9 2.9 2.9 2.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Compare</span></button></div>
+    <div class="ihead"><h2><span id="i-kind"></span><span id="i-title"></span></h2><div id="cmp" hidden></div></div>
+    <div class="scroll"><div class="ibody" id="i-body"></div></div>
+  </aside>
+
+  <section>
+    <div class="maphead">
+      <label><span class="lab">View</span>
+        <select id="view-sel"><option value="net">Network</option><option value="tri">Tripartite</option></select></label>
+      <label id="lay" hidden title="How the routers are placed on the map"><span class="lab">Layout</span>
+        <select id="lay-sel"><option value="conn">By connections</option><option value="pos">By coordinates</option></select></label>
+      <label id="single" hidden title="One line per link, split by direction, or one line per direction."><span class="lab">Links</span>
+        <select id="single-sel"><option value="1">One line</option><option value="2">Two lines</option></select></label>
+      <button class="sw" id="quiet" type="button" role="switch" aria-checked="false" hidden title="Show only the busier direction of each host link.">One-way host links</button>
+      <button id="relayout" type="button" hidden title="Undo manual moves">Reset layout</button>
+    </div>
+    <div class="mapbox" id="mapbox">
+      <canvas id="map"></canvas>
+      <div id="legend">
+        <button id="legend-btn" type="button" aria-expanded="false" aria-controls="keybar">Legend</button>
+        <div id="keybar" hidden>
+        <div class="key" id="key"></div>
+        <div class="ramps">
+          <span class="rampkey" title="Colour = queue fill (backlog ÷ queue limit)"><b>Colour</b> queue <span>0</span><i></i><span id="k-use"></span></span>
+          <span class="rampkey" title="Width = utilisation (sent ÷ link rate)"><b>Width</b> utilisation <span>0</span><i class="wedge"></i><span id="k-traffic"></span></span>
+        </div>
+        </div>
+      </div>
+      <footer>
+        <div id="tlpop" hidden></div>
+        <canvas id="tl"></canvas>
+        <div class="ctl">
+          <select id="speed" aria-label="Playback speed"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select>
+          <button id="play" type="button" aria-label="Play"></button>
+          <div id="clock"></div>
+        </div>
+      </footer>
+      <div id="faultnow" hidden></div>
+      <div id="tip" hidden></div>
+    </div>
+  </section>
+
+  <aside id="lists">
+    <div class="find">
+      <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><circle cx="5.5" cy="5.5" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8.6 8.6 12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <input id="find" type="text" placeholder="Find host, router, interface" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find a host, a router or an interface" aria-controls="list">
+      <kbd id="find-k" title="Press / to search">/</kbd>
+      <button id="find-x" type="button" hidden aria-label="Clear the search" title="Clear (Esc)">×</button>
+    </div>
+    <div class="tabs" id="tabs" role="tablist">
+      <button id="tab-c" role="tab" aria-selected="true" type="button">Hosts</button>
+      <button id="tab-i" role="tab" aria-selected="false" type="button">Routers</button>
+      <button id="tab-f" role="tab" aria-selected="false" type="button">Faults</button>
+    </div>
+    <div class="sortbar" id="sortbar">
+      <span class="lab">Sort</span>
+      <select id="sort-sel" aria-label="Sort by"></select>
+      <button id="sort-dir" type="button"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M5 1v9.5M1.2 6.8 5 10.6l3.8-3.8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+    </div>
+    <div class="scroll" id="list"></div>
+    <div class="grip" id="grip-l" role="separator" aria-orientation="vertical" aria-label="Width of the list panel" tabindex="0"></div>
+  </aside>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const nat = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+const TYPES = ["iperf", "vod", "lll", "gaming"];
+const TYPE_HEAD = { iperf: "iperf", vod: "VoD", lll: "LLL", gaming: "Gaming" };    // as the first word of a list heading
+const TYPE_LABEL = { iperf: "iperf bulk TCP", vod: "video on demand (goDASH)", lll: "low-latency live (goDASH)", gaming: "gaming, real-time video (RTP over UDP)" };
+const PRIMARY = { iperf: "bandwidth_mbps", vod: "Buff_Level", lll: "Buff_Level", gaming: "bitrate_kbps" };
+
+let R = null;            // the loaded run
+let t = 0, tf = 0;        // current bin (int) and fractional playhead
+let playing = false, lastFrame = 0;
+let sel = null;           // {kind:'client'|'intf'|'node', i}
+let cmp = null, cmpPrev = null;   // comparing: the things in the comparison, [{kind, i, c: colour slot}] (null when not comparing), and what was selected before
+let ping = null, panAnim = 0;   // the mark on the map for a selection made in a list, and the pan that brings it into view
+let view = "tri", listTab = "c";
+let hoverT = null, charts = [], dyn = null, hits = [], segs = [];
+let vz = 1, vx = 0, vy = 0;   // map zoom and pan
+let geo = null;               // scale and screen positions of the last network draw, for dragging
+let quiet = false;            // a host shows one arrow, the busier direction of its link (in both ways of drawing a link)
+try { if (localStorage.getItem("dtnet-viewer-quiet2") === "1") quiet = true; } catch (e) { /* no storage: the default */ }
+let single = true;            // a link is one line split in the middle, each half one direction, instead of two lines
+try { if (localStorage.getItem("dtnet-viewer-single") === "0") single = false; } catch (e) { /* no storage: the default */ }
+let lastDraw = 0;             // time of the last frame, for the moving dots during playback
+const STILL = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let layMode = "conn";         // router placement: "conn" by connections, "pos" on the coordinates that came with the run
+try { if (localStorage.getItem("dtnet-viewer-layout-mode") === "pos") layMode = "pos"; } catch (e) { /* no storage: the default */ }
+let KEYH = 22; const TOPH = 8;   // strips kept free under the map (for the timeline island when it sits on the map) and at its top
+let css = {};
+
+/* ---------- formatting & colour ---------- */
+function fmt(v) {
+  if (v == null || Number.isNaN(v)) return "–";
+  const a = Math.abs(v);
+  if (a >= 1000) return Math.round(v).toLocaleString("en-US");
+  if (a >= 100) return v.toFixed(0);
+  if (a >= 10) return v.toFixed(1);
+  return v.toFixed(2);
+}
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function readCss() {
+  const s = getComputedStyle(document.documentElement);
+  for (const k of ["bg", "panel", "ink", "ink2", "muted", "hair", "grid", "c-iperf", "c-video", "c-gaming", "c-server", "sel", "k0", "k1", "k2", "k3", "k4", "crit", "idle", "node", "d-lo", "d-mid", "d-hi"])
+    css[k] = s.getPropertyValue("--" + k).trim();
+  css.ramp = [hex(css["d-lo"]), hex(css["d-mid"]), hex(css["d-hi"])]; css.mono = s.getPropertyValue("--f-mono"); css.label = s.getPropertyValue("--f-label");
+}
+const typeColor = tp => css[tp === "iperf" ? "c-iperf" : tp === "gaming" ? "c-gaming" : "c-video"];
+function ramp(v) {   // how full a link is, 0 to 1: quiet grey up to about a third, amber at 70%, red when full
+  v = Math.max(0, Math.min(1, v)); v = v < .35 ? 0 : v < .7 ? (v - .35) / .35 : 1 + (v - .7) / .3;
+  const a = css.ramp[v < 1 ? 0 : 1], b = css.ramp[v < 1 ? 1 : 2], q = v < 1 ? v : v - 1;
+  return "rgb(" + a.map((x, i) => Math.round(x + (b[i] - x) * q)).join(",") + ")";
+}
+function rampQ(v) {  // how full a queue is, 0 to 1: grey when empty, amber at half, red when full
+  v = Math.max(0, Math.min(1, v)); return ramp(v < .5 ? .35 + .7 * v : .7 + .6 * (v - .5));
+}
+// Client kinds: three hues, with shape separating the two video kinds (vod solid, lll hollow).
+function glyph(c, type, x, y, r) {
+  const col = typeColor(type);
+  c.beginPath();
+  if (type === "iperf") c.arc(x, y, r, 0, 7);
+  else if (type === "gaming") { c.moveTo(x, y - r * 1.25); c.lineTo(x + r * 1.25, y); c.lineTo(x, y + r * 1.25); c.lineTo(x - r * 1.25, y); c.closePath(); }
+  else c.rect(x - r * .9, y - r * .9, r * 1.8, r * 1.8);
+  if (type === "lll") { c.fillStyle = css.panel; c.fill(); c.lineWidth = 2; c.strokeStyle = col; c.stroke(); }
+  else { c.fillStyle = col; c.fill(); }
+}
+function glyphSvg(type) {
+  const v = type === "iperf" ? "c-iperf" : type === "gaming" ? "c-gaming" : "c-video";
+  const shape = type === "iperf" ? `<circle cx="6" cy="6" r="4.5" fill="var(--${v})"/>`
+    : type === "gaming" ? `<path d="M6 .8 11.2 6 6 11.2.8 6z" fill="var(--${v})"/>`
+    : type === "vod" ? `<rect x="1.8" y="1.8" width="8.4" height="8.4" fill="var(--${v})"/>`
+    : `<rect x="2.6" y="2.6" width="6.8" height="6.8" fill="none" stroke="var(--${v})" stroke-width="1.8"/>`;
+  return `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">${shape}</svg>`;
+}
+
+// Device icons for the network map. Clients are monitors in their kind's colour (lll hollow, as with the shapes above).
+function rrect(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+function drawRouter(c, x, y, r) {
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = css.node; c.fill();
+  c.strokeStyle = c.fillStyle = css.panel; c.lineWidth = Math.max(1.2, r * .13); c.lineCap = "butt";
+  // the usual router symbol: two arrows leaving sideways, two arriving from top and bottom
+  const a = r * .2, b = r * .76, hd = r * .3;
+  for (const [dx, dy, out] of [[1, 0, 1], [-1, 0, 1], [0, 1, 0], [0, -1, 0]]) {
+    const tip = out ? b : a, s = out ? 1 : -1, base = tip - s * hd, tail = out ? a : b;
+    c.beginPath(); c.moveTo(x + dx * tail, y + dy * tail); c.lineTo(x + dx * base, y + dy * base); c.stroke();
+    c.beginPath(); c.moveTo(x + dx * tip, y + dy * tip);
+    c.lineTo(x + dx * base - dy * hd * .62, y + dy * base + dx * hd * .62); c.lineTo(x + dx * base + dy * hd * .62, y + dy * base - dx * hd * .62); c.closePath(); c.fill();
+  }
+}
+function drawServer(c, x, y, s) {          // a rack unit stack; s = half height
+  const w = s * 1.5, h = s * 2, u = h / 3;
+  rrect(c, x - w / 2, y - h / 2, w, h, s * .16); c.fillStyle = css["c-server"]; c.fill();
+  c.strokeStyle = c.fillStyle = css.panel; c.lineWidth = Math.max(1, s * .09);
+  for (let q = 0; q < 3; q++) {
+    const yy = y - h / 2 + u * (q + .5);
+    if (q) { c.beginPath(); c.moveTo(x - w / 2, yy - u / 2); c.lineTo(x + w / 2, yy - u / 2); c.stroke(); }
+    c.beginPath(); c.arc(x - w * .28, yy, Math.max(.9, s * .11), 0, 7); c.fill();
+    c.beginPath(); c.moveTo(x - w * .05, yy); c.lineTo(x + w * .32, yy); c.stroke();
+  }
+}
+function drawPc(c, type, x, y, s) {        // monitor on a stand; type null = a host with no traffic role
+  const col = type ? typeColor(type) : css.muted, lw = Math.max(1.6, s * .3);
+  const w = s * 2.6, h = s * 1.75, top = y - s * 1.15, cy = top + h / 2;
+  c.strokeStyle = col; c.lineCap = "round"; c.lineWidth = lw;
+  c.beginPath(); c.moveTo(x, top + h); c.lineTo(x, y + s * 1.05); c.moveTo(x - s * .75, y + s * 1.1); c.lineTo(x + s * .75, y + s * 1.1); c.stroke();
+  if (!type) { c.lineCap = "butt"; rrect(c, x - w / 2 + lw / 2, top + lw / 2, w - lw, h - lw, s * .2); c.fillStyle = css.panel; c.fill(); c.stroke(); return; }
+  rrect(c, x - w / 2, top, w, h, s * .25); c.fillStyle = col; c.fill();
+  c.fillStyle = c.strokeStyle = css.panel; c.lineJoin = "round";
+  if (type === "iperf") {                  // bulk transfer: a download arrow over a tray
+    c.lineWidth = Math.max(1.3, s * .2);
+    c.beginPath(); c.moveTo(x, cy - s * .52); c.lineTo(x, cy + s * .16); c.moveTo(x - s * .36, cy - s * .2); c.lineTo(x, cy + s * .16); c.lineTo(x + s * .36, cy - s * .2);
+    c.moveTo(x - s * .58, cy + s * .5); c.lineTo(x + s * .58, cy + s * .5); c.stroke();
+  } else if (type === "vod") {             // video on demand: play
+    const m = s * .42; c.beginPath(); c.moveTo(x - m * .7, cy - m); c.lineTo(x + m, cy); c.lineTo(x - m * .7, cy + m); c.closePath(); c.fill();
+  } else if (type === "lll") {             // live video: a LIVE badge with the red dot; only the dot when the icon is small
+    if (s >= 11) {
+      const bw = s * 2.2, bh = s * .98, f = s * .66, dot = s * .2;
+      rrect(c, x - bw / 2, cy - bh / 2, bw, bh, bh / 2); c.fill();
+      c.font = `700 ${f}px ` + css.label; c.textAlign = "left"; c.textBaseline = "middle";
+      const tw = c.measureText("LIVE").width, x0 = x - (dot * 2 + s * .16 + tw) / 2;
+      c.fillStyle = css.crit; c.beginPath(); c.arc(x0 + dot, cy, dot, 0, 7); c.fill();
+      c.fillStyle = css.ink; c.fillText("LIVE", x0 + dot * 2 + s * .16, cy + f * .06);
+    } else {
+      c.beginPath(); c.arc(x, cy, s * .52, 0, 7); c.fill();
+      c.fillStyle = css.crit; c.beginPath(); c.arc(x, cy, s * .3, 0, 7); c.fill();
+    }
+  } else {                                 // cloud gaming: a game controller
+    rrect(c, x - s * .95, cy - s * .44, s * 1.9, s * .66, s * .3); c.fill();
+    for (const d of [-1, 1]) { c.beginPath(); c.arc(x + d * s * .6, cy + s * .2, s * .37, 0, 7); c.fill(); }
+    c.fillStyle = col;
+    if (s < 7.5) { for (const d of [-1, 1]) { c.beginPath(); c.arc(x + d * s * .48, cy - s * .1, Math.max(.9, s * .13), 0, 7); c.fill(); } }   // small: just two dots
+    else {
+      const a = s * .2, t = s * .075;
+      c.fillRect(x - s * .52 - a, cy - s * .08 - t, a * 2, t * 2); c.fillRect(x - s * .52 - t, cy - s * .08 - a, t * 2, a * 2);   // d-pad
+      c.beginPath(); c.arc(x + s * .4, cy + s * .02, s * .1, 0, 7); c.arc(x + s * .66, cy - s * .17, s * .1, 0, 7); c.fill();  // buttons
+    }
+  }
+  c.lineCap = "butt";
+}
+function iconSvg(kind) {                   // the same icons for lists and the legend; kind = client type, "router", "server" or "host"
+  if (kind === "router") return `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6.5" fill="var(--node)"/><path d="M8.2 7h2.2M5.8 7H3.6M7 3v2M7 11V9" stroke="var(--panel)" stroke-width="1.2"/><path d="M12 7l-2-1.3v2.6zM2 7l2-1.3v2.6zM7 6.4 5.8 4.6h2.4zM7 7.6 5.8 9.4h2.4z" fill="var(--panel)"/></svg>`;
+  if (kind === "server") return `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y=".5" width="10" height="13" rx="1.2" fill="var(--c-server)"/><path d="M1 4.8h10M1 9.2h10" stroke="var(--panel)" stroke-width=".9"/><circle cx="3.4" cy="2.7" r=".8" fill="var(--panel)"/><circle cx="3.4" cy="7" r=".8" fill="var(--panel)"/><circle cx="3.4" cy="11.3" r=".8" fill="var(--panel)"/></svg>`;
+  const v = kind === "host" ? "muted" : kind === "iperf" ? "c-iperf" : kind === "gaming" ? "c-gaming" : "c-video";
+  const screen = kind === "host" ? `<rect x="1.9" y="1.4" width="12.2" height="7.7" rx="1" fill="none" stroke="var(--${v})" stroke-width="1.8"/>` : `<rect x="1" y=".5" width="14" height="9.5" rx="1.4" fill="var(--${v})"/>`;
+  const mark = kind === "iperf" ? `<path d="M8 2.4v3.7M6.1 4.3 8 6.2l1.9-1.9M5.2 8.1h5.6" fill="none" stroke="var(--panel)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>`
+    : kind === "vod" ? `<path d="M6.6 3v4.5l3.9-2.25z" fill="var(--panel)"/>`
+    : kind === "lll" ? `<circle cx="8" cy="5.25" r="2.9" fill="var(--panel)"/><circle cx="8" cy="5.25" r="1.7" fill="var(--crit)"/>`
+    : kind === "gaming" ? `<g fill="var(--panel)"><rect x="3.4" y="2.9" width="9.2" height="3.4" rx="1.6"/><circle cx="4.9" cy="6.1" r="1.8"/><circle cx="11.1" cy="6.1" r="1.8"/></g><g fill="var(--${v})"><circle cx="5.3" cy="4.7" r=".75"/><circle cx="10.7" cy="4.7" r=".75"/></g>` : "";
+  return `<svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">${screen}${mark}<path d="M8 10v2.6M5.4 13h5.2" stroke="var(--${v})" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+}
+
+/* ---------- parsing ---------- */
+function parseGraph(d, name) {
+  const G = d.graphs, T = G.length;
+  if (!T) throw new Error("This file has no snapshots in it.");
+  const tcp = d.tcp_transport_features || [];
+  const appF = { iperf: d.iperf_app_features, vod: d.video_app_features, lll: d.video_app_features, gaming: d.gaming_app_features };
+  const clients = [];
+  for (const tp of TYPES) for (const h of (d.clients && d.clients[tp]) || []) {
+    const c = { host: h, type: tp, appF: appF[tp] || [], trF: tp === "gaming" ? (d.gaming_transport_features || []) : tcp, path: new Array(T) };
+    // a video client's ABR algorithm: named by the file (client_abr), or read out of the client's role ("VOD client (goDASH bba) -> ...")
+    c.abr = (d.client_abr && d.client_abr[h]) || (/\(goDASH (\w+)\)/.exec((d.host_roles && d.host_roles[h]) || "") || [])[1] || "";
+    c.app = c.appF.map(() => new Float32Array(T).fill(NaN));
+    c.tr = c.trF.map(() => new Float32Array(T).fill(NaN));
+    clients.push(c);
+  }
+  const byHost = new Map(clients.map((c, i) => [c.host, i]));
+  const nameSet = new Set();
+  for (const g of G) for (const n of g.intf_nodes_active) nameSet.add(n);
+  const inGraph = new Set(nameSet), all = d.intf_all && Array.isArray(d.intf_all.names) ? d.intf_all : null;
+  if (all) for (const n of all.names) nameSet.add(n);
+  const intfNames = [...nameSet].sort(nat), intfIdx = new Map(intfNames.map((n, i) => [n, i]));
+  const NI = intfNames.length, intfF = (d.intf_features || []).slice();
+  if (all && Array.isArray(all.features)) for (const f of all.features) if (!intfF.includes(f)) intfF.push(f);   // what the bundle adds to the dataset's fields: backlog_packets
+  const IF = intfF.map(() => intfNames.map(() => new Float32Array(T).fill(NaN)));
+  const ts = new Float64Array(T), EMPTY = [];
+  for (let k = 0; k < T; k++) {
+    const g = G[k], nodes = g.active_nodes, n = g.x_app.length;
+    ts[k] = g.timestamp_ms;
+    const cl = [];
+    for (let i = 0; i < n; i++) {
+      const ci = byHost.get(nodes[i].replace(/^app_/, "")); cl.push(ci);
+      if (ci == null) continue;
+      const c = clients[ci], xa = g.x_app[i], xt = g.x_transport[i];
+      for (let f = 0; f < c.app.length; f++) c.app[f][k] = xa[f];
+      for (let f = 0; f < c.tr.length; f++) c.tr[f][k] = xt[f];
+    }
+    const gi = g.intf_nodes_active.map(nm => intfIdx.get(nm));
+    for (let j = 0; j < gi.length; j++) { const x = g.x_intf[j]; for (let f = 0; f < IF.length; f++) IF[f][gi[j]][k] = x[f]; }
+    const paths = cl.map(() => []);
+    const [src, dst] = g.edge_index, ea = g.edge_attr;
+    for (let e = 0; e < ea.length; e++) if (ea[e] === 1 && src[e] >= n && src[e] < 2 * n && dst[e] >= 2 * n) paths[src[e] - n].push(gi[dst[e] - 2 * n]);
+    for (let i = 0; i < n; i++) {
+      if (cl[i] == null) continue;
+      const c = clients[cl[i]], p = paths[i], prev = k ? c.path[k - 1] : null;
+      c.path[k] = !p.length ? EMPTY : (prev && prev.length === p.length && prev.every((v, q) => v === p[q])) ? prev : p;
+    }
+  }
+  for (const c of clients) for (let k = 0; k < T; k++) if (!c.path[k]) c.path[k] = EMPTY;
+  // The snapshots only carry interfaces on a client-to-server path. The bundle from export_run.py has every
+  // interface, so both directions of every link: its series replace the path-only ones.
+  if (all) all.names.forEach((nm, j) => {
+    const i = intfIdx.get(nm);
+    all.features.forEach((f, q) => {
+      const fx = intfF.indexOf(f), src = all.values[j] && all.values[j][q]; if (fx < 0 || !src) return;
+      const dst = IF[fx][i]; for (let k = 0; k < T; k++) dst[k] = src[k] == null ? NaN : src[k];
+    });
+  });
+  const fi = nm => intfF.indexOf(nm), fRate = fi("rate_mbps"), fSend = fi("actual_send_rate_mbps");
+  const fDelay = fi("delay_ms");
+  const run = { name, T, ts, binMs: d.bin_ms || 100, clients, intfNames, intfIdx, NI, intfF, IF, fRate, fSend, fDelay, delayMax: 1, enc: {}, demo: false, net: null, faults: [],
+    full: !!all, roles: d.host_roles || {}, dir: new Array(NI).fill(""), triIdx: [], triRank: new Int32Array(NI).fill(-1) };
+  intfNames.forEach((n, i) => { if (inGraph.has(n)) { run.triRank[i] = run.triIdx.length; run.triIdx.push(i); } });
+  for (const [feat, key] of [["aqm", "aqm_encoding"], ["cc", "cc_encoding"]]) {
+    run.enc[feat] = {}; for (const [nm, code] of Object.entries(d[key] || {})) run.enc[feat][code] = nm;
+  }
+  run.qlim = d.queue_limit_packets || null;       // queue limits in packets, as tc reported them: { default, intf: { name: limit } }
+  // utilisation = sent / configured rate, and the run-wide total over router interfaces
+  run.util = null; run.total = new Float32Array(T);
+  if (fRate >= 0 && fSend >= 0) run.util = intfNames.map((_, i) => IF[fSend][i].map((s, k) => IF[fRate][i][k] > 0 ? s / IF[fRate][i][k] : NaN));
+  if (fSend >= 0) for (let i = 0; i < NI; i++) if (!intfNames[i].startsWith("h_")) { const s = IF[fSend][i]; for (let k = 0; k < T; k++) if (s[k] === s[k]) run.total[k] += s[k]; }
+  // shade scale per feature: the 99th percentile, so one spike does not flatten the rest
+  run.dom = intfF.map((_, f) => {
+    const v = []; for (const a of IF[f]) for (const x of a) if (x === x) v.push(x);
+    v.sort((a, b) => a - b); return v.length ? (v[Math.floor(v.length * .99)] || v[v.length - 1] || 1) : 1;
+  });
+  // colour scale for delay: 0 to twice the run's 95th percentile, then it saturates. A delay fault is far above the
+  // normal link delays, so scaling to the maximum would paint every healthy link the same green.
+  if (fDelay >= 0) { const v = []; for (const a of IF[fDelay]) for (const x of a) if (x === x) v.push(x); v.sort((a, b) => a - b);
+    run.delayMax = v.length ? (2 * v[Math.floor(v.length * .95)] || v[v.length - 1] || 1) : 1; }
+  return run;
+}
+
+function parseTopo(txt) {
+  const links = []; let on = false;
+  for (const line of txt.split(/\r?\n/)) {
+    const s = line.trim();
+    if (s.startsWith("Links:")) { on = true; continue; }
+    if (on && s.startsWith("#")) on = false;
+    if (on && s.includes("<->")) { const p = s.split("<->").map(x => x.trim()); if (p.length === 2) links.push(p); }
+  }
+  return links;
+}
+const nodeOf = intf => intf.slice(0, intf.lastIndexOf("-eth"));
+
+// Routers get the layout (TopoHub coordinates when the file has them, a force layout otherwise); each host hangs
+// off its router on a short stub.
+function buildNet(run, pairs, pos) {
+  const nodes = [], idx = new Map(), cByHost = new Map(run.clients.map((c, i) => [c.host, i]));
+  const node = id => { if (!idx.has(id)) { idx.set(id, nodes.length); nodes.push({ id, host: id.startsWith("h_"), client: cByHost.has(id) ? cByHost.get(id) : -1, server: /server/i.test(run.roles[id] || ""), nb: [], out: [], x: 0, y: 0 }); } return idx.get(id); };
+  const ii = nm => run.intfIdx.has(nm) ? run.intfIdx.get(nm) : -1;
+  const links = pairs.map(([na, nb]) => {
+    const a = node(nodeOf(na)), b = node(nodeOf(nb)), l = { a, b, ia: ii(na), ib: ii(nb), u: 0, v: 0, u2: 0, v2: 0 };   // the viewer's own bend of each direction's line (u, v: a to b; u2, v2: b to a), in link lengths along and across a to b
+    if (l.ia >= 0) run.dir[l.ia] = nodes[a].id + " → " + nodes[b].id;
+    if (l.ib >= 0) run.dir[l.ib] = nodes[b].id + " → " + nodes[a].id;
+    nodes[a].nb.push(b); nodes[b].nb.push(a);
+    nodes[a].out.push({ ii: l.ia, to: b }); nodes[b].out.push({ ii: l.ib, to: a });   // out: a node's egress interfaces
+    return l;
+  });
+  // a host's link: which of its two directions carries more over the run (the one "One-way host links" keeps)
+  const mean = i => { if (i < 0 || run.fSend < 0) return -1; let sum = 0, cnt = 0; for (const x of run.IF[run.fSend][i]) if (x === x) { sum += x; cnt++; } return cnt ? sum / cnt : -1; };
+  for (const l of links) { l.host = nodes[l.a].host || nodes[l.b].host; l.busy = l.host && mean(l.ib) > mean(l.ia); }   // busy: b to a is the busier one
+  // peer: the interface at the other end of each interface's link. own: a host's link as [its own interface, its router's].
+  const peer = new Int32Array(run.NI).fill(-1), own = new Map(), lof = new Map();
+  for (const l of links) {
+    if (l.ia >= 0) { peer[l.ia] = l.ib; lof.set(l.ia, l); }
+    if (l.ib >= 0) { peer[l.ib] = l.ia; lof.set(l.ib, l); }
+    if (nodes[l.a].host) own.set(l.a, [l.ia, l.ib]); else if (nodes[l.b].host) own.set(l.b, [l.ib, l.ia]);
+  }
+  // Each client's server: named by the file (client_server, or "-> h_3_1" / "-> h_3" in the client's role); in older files, the
+  // server of the right kind at the far end of the client's path.
+  const KIND = { iperf: /iperf/i, vod: /video/i, lll: /video/i, gaming: /gaming/i };
+  const srv = run.clients.map(c => {
+    const role = run.roles[c.host] || "", m = /client/i.test(role) && /(?:->|<-)\s*(h_\w+)/.exec(role), named = run.cs && run.cs[c.host] || (m && m[1]);
+    if (named && idx.has(named)) return idx.get(named);
+    const pth = c.path.find(q => q.length), last = pth ? pth[pth.length - 1] : -1, l = lof.get(last); if (!l) return -1;
+    const far = l.ia === last ? l.b : l.a, near = l.ia === last ? l.a : l.b;
+    const hit = [far, ...nodes[far].nb, ...nodes[near].nb].find(j => nodes[j].server && KIND[c.type].test(run.roles[nodes[j].id] || ""));
+    return hit == null ? -1 : hit;
+  });
+  const served = new Map(); srv.forEach((sn, ci) => { if (sn >= 0) { if (!served.has(sn)) served.set(sn, []); served.get(sn).push(ci); } });
+  // up: the client sends more than it receives over the run (iperf clients do; video and gaming clients receive)
+  const up = run.clients.map(c => { const e = own.get(idx.get(c.host)), a = e ? mean(e[0]) : -1, b = e ? mean(e[1]) : -1; return a >= 0 && b >= 0 ? a > b : c.type === "iperf"; });
+  const rt = nodes.filter(p => !p.host), n = rt.length, real = !!pos && rt.every(p => Array.isArray(pos[p.id]));
+  const conn = !real || layMode === "conn";
+  if (real) rt.forEach(p => { p.x = pos[p.id][0]; p.y = pos[p.id][1]; });
+  if (conn && n > 1) {
+    // Placed by connections. Every pair of routers is pulled towards a distance equal to the number of links between
+    // them (stress, minimised by stochastic gradient descent). That evens out the link lengths, brings the routers with
+    // many links to the middle and leaves the ones hanging off a single link at the rim. A light extra pull moves each
+    // router towards a ring by its rank in degree and closeness; a stronger pull starts to cross links.
+    const at = new Map(rt.map((p, i) => [p, i])), E = links.filter(l => !nodes[l.a].host && !nodes[l.b].host).map(l => [at.get(nodes[l.a]), at.get(nodes[l.b])]);
+    const adj = rt.map(() => []); for (const [u, v] of E) { adj[u].push(v); adj[v].push(u); }
+    const D = []; let dmax = 1;
+    for (let s0 = 0; s0 < n; s0++) { const d = new Array(n).fill(-1), q = [s0]; d[s0] = 0; for (let h = 0; h < q.length; h++) for (const v of adj[q[h]]) if (d[v] < 0) { d[v] = d[q[h]] + 1; q.push(v); } D.push(d); for (const x of d) dmax = Math.max(dmax, x); }
+    for (const d of D) for (let i = 0; i < n; i++) if (d[i] < 0) d[i] = dmax + 1;                    // unreachable: just far away
+    const close = D.map(d => (n - 1) / (d.reduce((a, x) => a + x, 0) || 1)), cmax = Math.max(...close), gmax = Math.max(1, ...adj.map(a => a.length));
+    const score = adj.map((a, i) => .7 * a.length / gmax + .3 * close[i] / cmax), ring = new Array(n), rmax = Math.sqrt(n / Math.PI) * 1.05;
+    score.map((_, i) => i).sort((a, b) => score[b] - score[a]).forEach((i, r) => ring[i] = rmax * Math.sqrt(r / (n - 1)));
+    let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    if (real) {      // start from the coordinates, scaled so a link is about 1 long: the picture keeps its orientation
+      let m = 0; for (const [u, v] of E) m += Math.hypot(rt[u].x - rt[v].x, rt[u].y - rt[v].y); m = E.length / (m || 1); for (const p of rt) { p.x *= m; p.y *= m; }
+    } else rt.forEach((p, i) => { const a = i * 2.399963, r = rmax * Math.sqrt((i + .5) / n); p.x = r * Math.cos(a); p.y = r * Math.sin(a); });
+    const prs = []; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) prs.push([i, j]);
+    const IT = 40, e0 = dmax * dmax, lam = Math.log(e0 / .1) / (IT - 1);
+    for (let it = 0; it < IT; it++) {
+      const eta = e0 * Math.exp(-lam * it);
+      for (let q = prs.length - 1; q > 0; q--) { const r = rnd() * (q + 1) | 0, tmp = prs[q]; prs[q] = prs[r]; prs[r] = tmp; }
+      for (const [i, j] of prs) {
+        const d = D[i][j], ex = rt[i].x - rt[j].x, ey = rt[i].y - rt[j].y, len = Math.hypot(ex, ey) || 1e-6, m = Math.min(1, eta / (d * d)) * (len - d) / 2 / len;
+        rt[i].x -= ex * m; rt[i].y -= ey * m; rt[j].x += ex * m; rt[j].y += ey * m;
+      }
+      let cx = 0, cy = 0; for (const p of rt) { cx += p.x; cy += p.y; } cx /= n; cy /= n;
+      rt.forEach((p, i) => { const ex = p.x - cx, ey = p.y - cy, len = Math.hypot(ex, ey) || 1e-6, m = .05 * (len - ring[i]) / len; p.x -= ex * m; p.y -= ey * m; });
+    }
+    // the map is wider than tall: use some of that width
+    let ax0 = Infinity, ax1 = -Infinity, ay0 = Infinity, ay1 = -Infinity; for (const p of rt) { ax0 = Math.min(ax0, p.x); ax1 = Math.max(ax1, p.x); ay0 = Math.min(ay0, p.y); ay1 = Math.max(ay1, p.y); }
+    const wide = Math.max(1, Math.min(1.3, 1.5 * (ay1 - ay0) / ((ax1 - ax0) || 1))); for (const p of rt) p.x *= wide;
+    // keep every router off the links that are not its own, and off the other routers, so nothing reads as connected when it is not
+    const TAU = .4;
+    for (let it = 0; it < 60; it++) {
+      let moved = false;
+      for (let i = 0; i < n; i++) for (const [u, v] of E) {
+        if (u === i || v === i) continue;
+        const A = rt[u], B = rt[v], wx = B.x - A.x, wy = B.y - A.y, q = Math.max(0, Math.min(1, ((rt[i].x - A.x) * wx + (rt[i].y - A.y) * wy) / (wx * wx + wy * wy || 1)));
+        let ex = rt[i].x - (A.x + q * wx), ey = rt[i].y - (A.y + q * wy), d = Math.hypot(ex, ey);
+        if (d >= TAU) continue;
+        if (d < 1e-6) { ex = -wy; ey = wx; d = Math.hypot(ex, ey) || 1; }
+        const m = (TAU - d) / d * .5; moved = true;
+        rt[i].x += ex * m * .6; rt[i].y += ey * m * .6; A.x -= ex * m * .4 * (1 - q); A.y -= ey * m * .4 * (1 - q); B.x -= ex * m * .4 * q; B.y -= ey * m * .4 * q;
+      }
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const ex = rt[i].x - rt[j].x, ey = rt[i].y - rt[j].y, d = Math.hypot(ex, ey) || 1e-6;
+        if (d < TAU * 1.6) { const m = (TAU * 1.6 - d) / d / 2; rt[i].x += ex * m; rt[i].y += ey * m; rt[j].x -= ex * m; rt[j].y -= ey * m; moved = true; }
+      }
+      if (!moved) break;
+    }
+  }
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of rt) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  for (const p of rt) { p.x -= x0; p.y -= y0; p.hx = p.x; p.hy = p.y; }   // hx, hy: where the layout put it, for Reset layout
+  // Each host goes on the side of its router that is clearest of everything else: the other routers, every router
+  // link (its own router's included) and the hosts placed before it. Distances are taken at the stub length of a
+  // typical map size; zooming in only adds room.
+  const bw = (x1 - x0) || 1, bh = (y1 - y0) || 1, stub = (16 + 48 * Math.sqrt(10 / Math.max(10, n))) / Math.min(760 / bw, 480 / bh);
+  const wires = links.filter(l => !nodes[l.a].host && !nodes[l.b].host).map(l => [nodes[l.a], nodes[l.b]]);
+  const toSeg = (px, py, a, b) => { const vx = b.x - a.x, vy = b.y - a.y, q = Math.max(0, Math.min(1, ((px - a.x) * vx + (py - a.y) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(a.x + q * vx - px, a.y + q * vy - py); };
+  const spot = new Map();                                    // host node -> where it sits, in layout units
+  for (let pass = 0; pass < 3; pass++) nodes.forEach((r, ri) => {   // later passes let each host react to all the others
+    if (r.host) return;
+    for (const j of r.nb) {
+      const hn = nodes[j]; if (!hn.host) continue;
+      let best = -Math.PI / 2, clear = -1;
+      for (let q = 0; q < 36; q++) {
+        const ang = q * Math.PI / 18 - Math.PI / 2, px = r.x + stub * Math.cos(ang), py = r.y + stub * Math.sin(ang); let c = Infinity;
+        for (const o of rt) if (o !== r) c = Math.min(c, Math.hypot(px - o.x, py - o.y) * .8);
+        for (const [u, v] of wires) c = Math.min(c, toSeg(px, py, u, v));
+        for (const [o, at] of spot) if (o !== hn) c = Math.min(c, Math.hypot(px - at.x, py - at.y) * .6);   // icons need more room than lines
+        if (c > clear + 1e-9) { clear = c; best = ang; }
+      }
+      hn.router = ri; hn.ang = hn.ang0 = best; spot.set(hn, { x: r.x + stub * Math.cos(best), y: r.y + stub * Math.sin(best) });
+    }
+  });
+  // node size follows the shorter router links of the layout, so a dense topology does not pile up
+  const ul = links.filter(l => !nodes[l.a].host && !nodes[l.b].host).map(l => Math.hypot(nodes[l.a].x - nodes[l.b].x, nodes[l.a].y - nodes[l.b].y)).sort((a, b) => a - b);
+  return { nodes, links, idx, peer, own, srv, served, up, real, conn, nr: n, moved: false, L15: ul[Math.floor(ul.length * .15)] || 0, bw, bh };
+}
+
+// What the viewer has dragged: router positions, host stubs, link bends. Kept per topology in this browser.
+const layoutKey = () => "dtnet-viewer-layout:" + (R.topoKey || R.name) + (R.net.conn ? ":conn" : "");
+function saveLayout() {
+  const N = R.net, o = { n: {}, l: {} };
+  for (const p of N.nodes) { if (p.host) { if (p.dw != null) o.n[p.id] = [p.ang, p.dw]; } else if (p.x !== p.hx || p.y !== p.hy) o.n[p.id] = [p.x, p.y]; }
+  for (const l of N.links) if (l.u || l.v || l.u2 || l.v2) o.l[N.nodes[l.a].id + "|" + N.nodes[l.b].id] = [l.u, l.v, l.u2, l.v2];
+  try { localStorage.setItem(layoutKey(), JSON.stringify(o)); } catch (e) { /* private window: the layout just is not remembered */ }
+}
+function loadLayout() {
+  const N = R.net, ok = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite); let o = null;
+  try { o = JSON.parse(localStorage.getItem(layoutKey())); } catch (e) { return; }
+  if (!o || typeof o.n !== "object" || typeof o.l !== "object" || !o.n || !o.l) return;
+  for (const p of N.nodes) { const v = o.n[p.id]; if (!ok(v)) continue; if (p.host) { p.ang = v[0]; p.dw = v[1]; } else { p.x = v[0]; p.y = v[1]; } N.moved = true; }
+  for (const l of N.links) {       // two numbers: a layout saved when both lines of a link still bent together
+    const v = o.l[N.nodes[l.a].id + "|" + N.nodes[l.b].id]; if (!Array.isArray(v) || (v.length !== 2 && v.length !== 4) || !v.every(Number.isFinite)) continue;
+    l.u = v[0]; l.v = v[1]; l.u2 = v[v.length - 2]; l.v2 = v[v.length - 1]; N.moved = true;
+  }
+}
+function resetLayout() {
+  const N = R.net; if (!N) return;
+  for (const p of N.nodes) { if (p.host) { p.ang = p.ang0; delete p.dw; } else { p.x = p.hx; p.y = p.hy; } }
+  for (const l of N.links) l.u = l.v = l.u2 = l.v2 = 0;
+  N.moved = false; try { localStorage.removeItem(layoutKey()); } catch (e) { /* nothing stored */ }
+  $("relayout").hidden = true; invalidate();
+}
+
+/* ---------- faults ---------- */
+// A run's faults come with its file (the "faults" list export_run.py writes), or from its events.csv dropped on a
+// loaded run (then with the times as scheduled). Six kinds: three take a link or a router away (link, router, flap),
+// three leave the link up and make it worse (loss, delay, congestion: a surge of extra traffic).
+const FKIND = { link: "Link cut", router: "Router down", loss: "Packet loss", delay: "Delay", flap: "Link flap", congestion: "Congestion" };
+const FICON = {                                 // one small drawing per kind, on a 16 px grid: used in the lists, in the map's corner and on the map itself
+  link: "M1.5 8h3.5M11 8h3.5M6 5.5l4 5M10 5.5l-4 5",
+  router: "M8 2.5a5.5 5.5 0 1 0 .01 0M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2",
+  loss: "M1.5 5.5h3M6.5 5.5h3M11.5 5.5h3M8 8.5v4.5M6.2 11.3 8 13l1.8-1.7",
+  delay: "M8 2.5a5.5 5.5 0 1 0 .01 0M8 5v3.3l2.3 1.4",
+  flap: "M1.5 11h3V5h3.5v6h3.5V5h3",
+  congestion: "M8 2.2 14.5 13.5h-13zM8 6.6v3.4M8 11.7v.3",
+};
+const faultSvg = kind => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="${FICON[kind] || FICON.congestion}" fill="none" stroke="var(--crit)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const FP2D = {}, faultPath = kind => FP2D[kind] || (FP2D[kind] = new Path2D(FICON[kind] || FICON.congestion));
+const FPARAM = { extra_delay_ms: ["Delay", " ms"], jitter_ms: ["Jitter", " ms"], ramp_s: ["Ramp", " s"], direction: ["Direction", ""], loss_pct: ["Loss", " %"], burst_len: ["Burst length", " packets"],
+  overload: ["Overload", "× capacity"], n_flows: ["Flows", ""], proto: ["Protocol", ""], down_s: ["Down time", " s"], up_s: ["Up time", " s"], jitter: ["Jitter", ""], queue_limit: ["Queue limit", " packets"] };
+const faultOn = (f, k) => f.on && k >= f.k0 && k < f.k1;                 // in place at snapshot k
+const faultDown = (f, k) => faultOn(f, k) && (f.kind === "link" || f.kind === "router" || (f.kind === "flap" && f.down.some(([a, b]) => k >= a && k < b)));   // and nothing passes
+function faultBrief(f) {                        // its settings, in a few words
+  const p = f.params, one = p.direction && p.direction !== "both" ? ", " + p.direction.replace("->", " → ") + " only" : "", num = v => v != null && v !== "" && +v === +v ? String(+v) : "?";
+  return f.kind === "loss" ? `${num(p.loss_pct)}% loss${one}` : f.kind === "delay" ? `+${num(p.extra_delay_ms)} ms${+p.ramp_s ? ", ramped over " + +p.ramp_s + " s" : ""}${one}`
+    : f.kind === "flap" ? (f.down.length ? `down ${f.down.length} time${f.down.length === 1 ? "" : "s"}` : "goes down and up") : f.kind === "congestion" ? `load ${num(p.overload)}× capacity${one}`
+    : f.kind === "router" ? (f.links ? `${f.links} link${f.links === 1 ? "" : "s"} down` : "all links down") : "no traffic";
+}
+function faultTag(f, k) {                       // the word or two next to its badge on the map
+  const p = f.params;
+  return f.kind === "loss" ? "loss " + (+p.loss_pct || "") + "%" : f.kind === "delay" ? "+" + (+p.extra_delay_ms || "") + " ms" : f.kind === "congestion" ? "congestion" : f.kind === "flap" && !faultDown(f, k) ? "flapping" : "down";
+}
+function parseEvents(txt) {                     // an events.csv: the faults it scheduled, as the list a run file would carry
+  const rows = [];
+  for (const line of txt.split(/\r?\n/).slice(1)) {
+    const a = line.indexOf(","), b = line.indexOf(",", a + 1);
+    if (a < 0 || b < 0) continue;
+    rows.push({ ts: +line.slice(0, a), type: line.slice(a + 1, b), det: line.slice(b + 1) });
+  }
+  const start = rows.find(r => r.type === "run_start");
+  const cancelled = new Set(rows.filter(r => r.type.endsWith("_fault_cancelled")).map(r => r.type.split("_")[0] + "|" + r.det.split(";")[0]));
+  const out = [];
+  for (const r of rows) {
+    const m = /^(\w+)_fault_scheduled$/.exec(r.type); if (!m) continue;
+    const parts = r.det.split(";"), target = parts[0], kv = {};
+    for (const p of parts.slice(1)) { const q = p.indexOf("="); if (q > 0) kv[p.slice(0, q)] = p.slice(q + 1); }
+    const base = start ? start.ts : r.ts, s = parseFloat(kv.start), dur = parseFloat(kv.duration), g = { kind: m[1], target, params: kv, planned: true };
+    delete kv.start; delete kv.duration;
+    if (cancelled.has(m[1] + "|" + target)) { g.applied = false; g.note = "cancelled"; }
+    if (s === s && dur === dur) { g.start_ms = base + s * 1000; g.end_ms = base + (s + dur) * 1000; }
+    out.push(g);
+  }
+  return out;
+}
+// R.faults from that list, in the order they happen: times as snapshot positions, the interfaces and nodes each one
+// touches, and the clients whose data was on those interfaces just before it began.
+// How full each interface's queue is at each snapshot, 0 to 1: its backlog in packets over its queue limit in packets
+// (1000 unless the file says otherwise; a fault that sets queue_limit replaces it on its interfaces while it lasts).
+// A file without backlog_packets gets an estimate from backlog_bytes, at 1500 bytes a packet.
+function buildFill() {
+  const fp = R.intfF.indexOf("backlog_packets"), f = fp >= 0 ? fp : R.intfF.indexOf("backlog_bytes"), q = R.qlim || {}, def = +q.default || 1000, per = q.intf || {}, unit = fp >= 0 ? 1 : 1500;
+  R.fill = null; R.fillApprox = fp < 0; if (f < 0) return;
+  R.fill = R.intfNames.map((nm, i) => { const lim = (+per[nm] || def) * unit, src = R.IF[f][i], o = new Float32Array(R.T); for (let k = 0; k < R.T; k++) o[k] = Math.min(1, src[k] / lim); return o; });
+  for (const g of R.faults || []) {
+    const ql = +g.params.queue_limit; if (!(ql > 0) || !g.applied || !g.timed) continue;
+    for (const i of g.intfs) { const src = R.IF[f][i], o = R.fill[i]; for (let k = Math.max(0, Math.ceil(g.k0)); k < Math.min(R.T, g.k1); k++) o[k] = Math.min(1, src[k] / (ql * unit)); }
+  }
+}
+function buildFaults(list) {
+  R.fill = undefined;                           // a fault can change a queue limit: worked out again when next needed
+  const N = R.net, kOf = ms => (ms - R.ts[0]) / R.binMs, out = [];
+  for (const f of list || []) {
+    const ends = String(f.target).split("<->"), link = ends.length === 2, p = f.params || {};
+    const g = { kind: f.kind, target: String(f.target), name: FKIND[f.kind] || f.kind + " fault", where: link ? ends[0] + " ↔ " + ends[1] : "router " + f.target, a: ends[0], b: link ? ends[1] : null, params: p,
+      applied: f.applied !== false, planned: !!f.planned, note: f.note || "", detail: f.detail || "", timed: f.start_ms != null,
+      k0: f.start_ms != null ? kOf(f.start_ms) : NaN, k1: f.start_ms == null ? NaN : f.end_ms != null ? kOf(f.end_ms) : Infinity, kFull: f.full_ms != null ? kOf(f.full_ms) : NaN,
+      down: (f.down_ms || []).map(([a, b]) => [kOf(a), b != null ? kOf(b) : Infinity]), nodes: [], intfs: [], links: 0, users: [] };
+    g.on = g.applied && g.timed && g.k1 > 0 && g.k0 < R.T - 1;          // in place at some point of the recording: only these are drawn
+    if (Array.isArray(f.intfs)) g.intfs = f.intfs.map(n => R.intfIdx.get(n)).filter(i => i != null);
+    if (N) {
+      g.nodes = (link ? ends : [g.a]).map(id => N.idx.get(id)).filter(n => n != null);
+      if (!link && g.nodes.length) {             // a router: every interface on either end of its links
+        const nd = N.nodes[g.nodes[0]]; g.links = nd.nb.length;
+        if (!g.intfs.length) for (const o of nd.out) if (o.ii >= 0) { g.intfs.push(o.ii); if (N.peer[o.ii] >= 0) g.intfs.push(N.peer[o.ii]); }
+      }
+      if (link && !g.intfs.length && g.nodes.length === 2) {   // a link: its two interfaces, or the one that sends in the fault's direction
+        const l = N.links.find(l => (l.a === g.nodes[0] && l.b === g.nodes[1]) || (l.a === g.nodes[1] && l.b === g.nodes[0])), from = /^(\S+)->(\S+)$/.exec(p.direction || "");
+        if (l) for (const [n, ii] of [[l.a, l.ia], [l.b, l.ib]]) if (ii >= 0 && (!from || N.nodes[n].id === from[1])) g.intfs.push(ii);
+      }
+    } else if (!link) g.links = g.intfs.length >> 1;
+    g.iset = new Set(g.intfs);
+    out.push(g);
+  }
+  out.sort((x, y) => (x.timed ? x.k0 : Infinity) - (y.timed ? y.k0 : Infinity));
+  for (const g of out) {
+    if (!g.timed) continue;
+    const k = Math.max(0, Math.min(R.T - 1, Math.floor(g.k0) - 1)), set = new Set(g.intfs);
+    if (N && !R.pathData) for (const ii of g.intfs) if (N.peer[ii] >= 0) set.add(N.peer[ii]);     // older runs: the path may be the other direction's
+    // on it at any step of the 5 s before: a step takes its nearest trace, which can be one made after the fault began
+    const kLo = Math.max(0, k - Math.round(5000 / R.binMs));
+    g.uset = set; g.ukb = new Map(); R.clients.forEach((c, i) => { for (let j = k; j >= kLo; j--) if (c.path[j].some(ii => set.has(ii))) { g.users.push(i); g.ukb.set(i, j); break; } });
+  }
+  R.faults = out;
+}
+const secOf = k => (Math.max(0, k) * R.binMs / 1000).toFixed(1) + " s";
+// What the traceroutes recorded of one client's path around a fault: the path just before it, then every change up to
+// ten seconds after it ended. Nothing is inferred beyond what a path shows: whether it is there, whether it reaches a
+// host (a whole trace), and whether it still crosses the fault's interfaces.
+function pathSteps(ci, f) {
+  const c = R.clients[ci], N = R.net, kb = f.ukb && f.ukb.has(ci) ? f.ukb.get(ci) : Math.max(0, Math.min(R.T - 1, Math.floor(f.k0) - 1)), kEnd = f.k1 < Infinity ? f.k1 : R.T - 1, end = Math.min(R.T - 1, Math.ceil(kEnd + 10000 / R.binMs));
+  const whole = p => { if (!p.length) return false; if (!N) return true; const ii = p[p.length - 1], n = N.idx.get(nodeOf(R.intfNames[ii])), o = n != null ? N.nodes[n].out.find(o => o.ii === ii) : null; return !!o && N.nodes[o.to].host; };
+  const steps = []; let last = null;
+  for (let k = kb; k <= end; k++) {
+    const p = c.path[k]; if (k > kb && p === last) continue; last = p;
+    steps.push({ k, p, whole: whole(p), on: p.some(ii => f.uset.has(ii)), when: k === kb ? "before" : k < kEnd ? "during" : "after" });
+  }
+  const dur = steps.filter(s => s.when === "during"), other = dur.find(s => s.whole && !s.on), none = dur.find(s => !s.p.length);
+  const [text, rank] = !dur.length ? ["unchanged", 4] : other ? ["new path at " + secOf(Math.max(other.k, f.k0)), 0] : none ? ["no path recorded from " + secOf(Math.max(none.k, f.k0)), 1] : dur.some(s => !s.whole) ? ["incomplete trace", 2] : ["path changed (still via fault)", 3];
+  return { steps, text, rank };
+}
+function pathRow(h, f) {                       // one client of a fault: its name and that summary; opened, each recorded path as a chain
+  const c = R.clients[h.ci], d = el("details", "rr"), sm = el("summary"), nm = el("span", "rn");
+  nm.innerHTML = iconSvg(c.type); nm.append(c.host); sm.append(el("span", "car"), nm, el("span", "st" + (h.rank < 4 ? " ch" : ""), h.text)); d.append(sm);
+  d.addEventListener("toggle", () => {
+    if (!d.open || d.childElementCount > 1) return;
+    const body = el("div", "steps"), go = el("button", "lnk", "Open " + c.host); go.type = "button"; go.style.justifySelf = "start"; go.onclick = e => select("client", h.ci, e);
+    for (const s of h.steps) {
+      const w = el("div"), r = el("div", "route");
+      w.append(el("div", "when", (s.when === "before" ? "before, at " : s.when === "after" ? "after, at " : "at ") + secOf(s.when === "during" ? Math.max(s.k, f.k0) : s.k)), r); body.append(w);
+      for (const x of buildRoute(r, s.p, c.host)) {      // each arrow in the colour of its link's load at that moment; dotted red where it crosses the fault
+        const u = fillOf(x.ii, s.k); x.b.style.setProperty("--c", u === u ? rampQ(u) : css.idle); x.b.title = x.name; if (f.uset.has(x.ii)) x.b.classList.add("flt");
+      }
+      if (s.p.length && !s.whole) r.append(el("span", "rgap", "(incomplete)"));
+    }
+    body.append(go); d.append(body);
+  });
+  return d;
+}
+function pickFault(i) {                         // from the Faults tab: select it, and bring the playhead to where it begins
+  const f = R.faults[i];
+  if (f.on && !faultOn(f, t)) setT(Math.max(0, Math.ceil(f.k0)));
+  select("fault", i);
+}
+
+/* ---------- synthetic example runs: no faults, in the bundle format export_run.py writes ---------- */
+function demoBundle(NR, heavy) {           // heavy: iperf never pauses and sends 3.5 times as much; video and gaming send twice as much
+  let seed = 11 + NR; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  // Routers: evenly spread random points (each new one is the candidate farthest from the others). Links: the Gabriel
+  // graph of those points (two routers are linked when no third lies inside the circle on their segment), which is how
+  // the TopoHub "gabriel" topologies the testbed runs on are made.
+  const pts = [], POS = {}, LK = [];
+  for (let i = 0; i < NR; i++) {
+    let best = null, bd = -1;
+    for (let q = 0; q < 14; q++) { const p = [rnd() * 1.6, rnd()]; let d = 9; for (const o of pts) d = Math.min(d, Math.hypot(p[0] - o[0], p[1] - o[1])); if (d > bd) { bd = d; best = p; } }
+    pts.push(best); POS[i] = best;
+  }
+  const d2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2;
+  for (let a = 0; a < NR; a++) for (let b = a + 1; b < NR; b++) {
+    const mid = [(pts[a][0] + pts[b][0]) / 2, (pts[a][1] + pts[b][1]) / 2], r2 = d2(pts[a], pts[b]) / 4;
+    if (pts.every((o, j) => j === a || j === b || d2(o, mid) > r2)) LK.push([a, b]);
+  }
+  const eth = Array(NR).fill(0), adj = Array.from({ length: NR }, () => []), peer = {}, links = [];
+  const link = (a, b) => { links.push([a, b]); peer[a] = b; peer[b] = a; };
+  // Hosts as the testbed places them by default: h_<router>_<k> is the k-th host on that router, each on its own link.
+  // One server per type (iperf, video, gaming) and as many clients as routers, mostly on the rim of the network:
+  // routers are ranked from the most central to the least by the share of shortest paths between two other routers
+  // that pass through them (scenario.py, Topology.centre_to_rim), and the chance of getting a host grows with the
+  // square of that rank. So some routers get several clients and many get none. The three servers go on different routers.
+  const cnt = Array(NR).fill(0), at = {}, hif = {};            // at: host -> its router; hif: host -> [its interface, the router's]
+  const addHost = r => { const h = `h_${r}_${++cnt[r]}`; at[h] = r; hif[h] = [`${h}-eth0`, `${r}-eth${eth[r]++}`]; link(hif[h][0], hif[h][1]); return h; };
+  const nbr = Array.from({ length: NR }, () => []); for (const [a, b] of LK) { nbr[a].push(b); nbr[b].push(a); }
+  const transit = Array(NR).fill(0), hops = Array(NR).fill(0);
+  for (let s = 0; s < NR; s++) {              // Brandes' algorithm: one breadth-first search per router
+    const dist = Array(NR).fill(-1), paths = Array(NR).fill(0), preds = Array.from({ length: NR }, () => []), dep = Array(NR).fill(0), q = [s];
+    dist[s] = 0; paths[s] = 1;
+    for (let h = 0; h < q.length; h++) { const v = q[h]; for (const w of nbr[v]) { if (dist[w] < 0) { dist[w] = dist[v] + 1; q.push(w); } if (dist[w] === dist[v] + 1) { paths[w] += paths[v]; preds[w].push(v); } } }
+    for (let j = q.length - 1; j >= 0; j--) { const w = q[j]; for (const v of preds[w]) dep[v] += paths[v] / paths[w] * (1 + dep[w]); if (w !== s) transit[w] += dep[w]; }
+    hops[s] = dist.reduce((a, d) => a + (d < 0 ? NR : d), 0);
+  }
+  const rim = [...Array(NR).keys()].sort((a, b) => (Math.abs(transit[b] - transit[a]) > 1e-9 ? transit[b] - transit[a] : 0) || hops[a] - hops[b] || nbr[b].length - nbr[a].length || a - b);
+  const wEdge = Array(NR); rim.forEach((r, i) => wEdge[r] = ((i + .5) / NR) ** 2);
+  const wSum = wEdge.reduce((a, b) => a + b, 0);
+  const onRim = () => { let x = rnd() * wSum; for (let r = 0; r < NR; r++) if ((x -= wEdge[r]) < 0) return r; return NR - 1; };
+  const sv = []; for (let tries = 0; sv.length < 3 && tries < 1000; tries++) { const r = onRim(); if (!sv.includes(r)) sv.push(r); }
+  const SRV = sv.map(addHost), STYPE = ["iperf", "video", "gaming"], SRV_OF = [0, 1, 1, 2];      // client kind -> its server
+  // host, kind (0 iperf, 1 vod, 2 lll, 3 gaming), its server
+  const KINDS = [0, 0, 1, 0, 3, 0, 2, 0, 3, 1], CL = [];
+  for (let i = 0; i < NR; i++) { const kind = KINDS[i % KINDS.length]; CL.push([addHost(onRim()), kind, SRV[SRV_OF[kind]]]); }
+  for (const [a, b] of LK) { const ia = `${a}-eth${eth[a]++}`, ib = `${b}-eth${eth[b]++}`; link(ia, ib); adj[a].push({ to: b, out: ia }); adj[b].push({ to: a, out: ib }); }
+  const fwd = CL.map(c => {
+    const s = at[c[0]], d = at[c[2]], prev = Array(NR).fill(null), q = [s]; prev[s] = { from: -1 };
+    while (q.length) { const u = q.shift(); for (const e of adj[u]) if (!prev[e.to]) { prev[e.to] = { from: u, out: e.out }; q.push(e.to); } }
+    const p = []; for (let u = d; prev[u].from >= 0; u = prev[u].from) p.unshift(prev[u].out);
+    return [hif[c[0]][0], ...p, hif[c[2]][1]];
+  });
+  const rev = fwd.map(p => p.map(n => peer[n]).reverse());       // the way back: server to client
+  const T = 700, T0 = 1796000000000, names = links.flat().sort(nat);
+  const F = ["rate_mbps", "actual_send_rate_mbps", "aqm", "delay_ms", "backlog_bytes", "dropped_packets"], FA = F.concat("backlog_packets");   // FA: what export_run.py adds per interface
+  const vals = {}; names.forEach(n => vals[n] = FA.map(() => new Array(T)));
+  // More clients share the same three servers, so the core gets more capacity with the size. A server's own link is
+  // sized for all its clients at once, which leaves the congestion to the network.
+  const V = heavy ? 2 : 1, H = heavy ? 5 : 1, PEAK = [3.2 * H, 6 * V, 4.5 * V, 1.4 * V];
+  const boost = Math.max(1, CL.length / 6) ** .7, svCap = {};
+  for (const h of SRV) { const c = Math.max(20, 1.1 * CL.reduce((a, cl) => a + (cl[2] === h ? PEAK[cl[1]] : 0), 0)); svCap[hif[h][0]] = svCap[hif[h][1]] = c; }
+  // router links differ in capacity, as they do in the recorded runs (0.7 to 1.3 times the typical one, same in both directions)
+  for (const [a, b] of links) if (!a.startsWith("h_") && !b.startsWith("h_")) svCap[a] = svCap[b] = 8 * boost * (.7 + .6 * rnd());
+  const cap = n => svCap[n] || 20;
+  // The traffic. Nothing in it is periodic: an iperf session starts and stops at random moments with a new target rate
+  // each time, every TCP flow speeds up until a queue on its path overflows and then backs off (the sawtooth of congestion
+  // control), video is fetched one segment at a time when the player's buffer has room, and the gaming stream follows its
+  // scene. Each interface keeps a real queue, so backlog, drops and round-trip time all come from the same state.
+  const gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.73;          // roughly normal, mean 0, deviation 1
+  const REP = [235, 375, 560, 750, 1050, 1750, 2350, 3000, 4300];           // video bitrate ladder, kbit/s
+  const aqm = {}, dly = {}, qlim = {}, qb = {}, drops = {};
+  // queue room in packets: host links and pfifo 100, red 40, codel and fq_codel 16 (they keep the queue short)
+  names.forEach((n, q) => { aqm[n] = n.startsWith("h_") ? -1 : q % 4; dly[n] = 1 + q % 5; qlim[n] = 1514 * [100, 100, 40, 16, 16][aqm[n] + 1]; qb[n] = drops[n] = 0; });
+  const both = fwd.map((p, i) => p.concat(rev[i])), data = rev;      // every client downloads: the data comes from its server
+  const fl = CL.map((c, i) => {
+    const kind = c[1], f = { w: .3, ss: 1e9, inc: .03 + .06 * rnd(), beta: i % 2 ? .85 : .7, hold: 0, ou: gauss() * .3, cwnd: 10, dr: 0,
+      rtt: both[i].reduce((a, n) => a + dly[n], 0) };
+    if (kind === 0) { f.on = heavy || rnd() < .7; f.left = 1 + rnd() * 150 | 0; f.lim = (1 + 4.5 * rnd() ** 2) * H; }
+    else if (kind === 3) { f.max = f.tgt = (.8 + .8 * rnd()) * V; f.burst = 0; }
+    else { f.dur = kind === 1 ? 4000 : 1000; f.cap = kind === 1 ? 30000 : 6000; f.buf = f.cap * (.3 + .6 * rnd()); f.max = (kind === 1 ? 8 : 6) * V; f.rep = 6; f.seg = 0; f.del = 0; f.tp = 0; f.t0 = -10 - (rnd() * 10 | 0); }
+    return f;
+  });
+  const graphs = [];
+  // like trim_snapshots.py on a current run, a snapshot lists the interfaces the clients' data crosses, server to client
+  const active = [...new Set(rev.flat())].sort(nat), aIdx = new Map(active.map((nm, i) => [nm, i])), n = CL.length, src = [], dst = [], ea = [];
+  CL.forEach((c, i) => {
+    src.push(i, n + i); dst.push(n + i, i); ea.push(0, 0);
+    for (const nm of rev[i]) { const j = 2 * n + aIdx.get(nm); src.push(n + i, j); dst.push(j, n + i); ea.push(1, 1); }
+  });
+  for (let k = 0; k < T; k++) {
+    // what each client tries to send in this 100 ms
+    const want = fl.map((f, i) => {
+      const kind = CL[i][1]; let top;
+      f.ou = .97 * f.ou + .08 * gauss(); f.hold--;                            // a slow drift with a memory of about 3 s
+      if (kind === 0) {
+        if (--f.left <= 0) {
+          const was = f.on; f.on = heavy || !f.on; f.left = (f.on ? 50 + 250 * rnd() : 8 + 60 * rnd()) | 0;
+          if (f.on) { f.lim = (1 + 4.5 * rnd() ** 2) * H; if (!was) { f.w = .3; f.ss = 1e9; } }
+        }
+        if (!f.on) return 0;
+        top = f.lim * Math.exp(.5 * f.ou);
+      } else if (kind === 3) {
+        if (f.burst-- <= 0 && rnd() < .015) f.burst = 2 + rnd() * 6 | 0;      // a scene change costs a few big frames
+        f.tgt = Math.min(f.max, f.tgt * 1.01);
+        return Math.max(.05, f.tgt * (1 + .2 * f.ou) * (f.burst > 0 ? 1.5 : 1) * (1 + .06 * gauss()));
+      } else {
+        // the next segment: on demand when the buffer has room, live only once it exists (one per second)
+        if (f.seg <= 0 && f.buf <= f.cap - f.dur && (kind === 1 || k - f.t0 >= 10)) { f.size = f.seg = REP[f.rep] * V * f.dur / 1e6 * (.6 + .9 * rnd()); f.t0 = k; if (kind === 1) f.w = Math.max(.3, f.w * .5); }      // the connection cools down while it waits
+        if (f.seg <= 0) return .02;
+        top = f.max;
+      }
+      f.w = Math.min(top, f.w + (f.w < f.ss ? f.w * .3 + .05 : f.inc));       // slow start, then a steady climb
+      return Math.max(.02, Math.min(kind ? f.seg * 10 + .02 : 1e9, f.w * (1 + .1 * gauss())));
+    });
+    // the other direction carries the acknowledgements
+    const spread = (rate, into) => CL.forEach((c, i) => { fwd[i].forEach(n => into[n] = (into[n] || 0) + rate[i] * .04); rev[i].forEach(n => into[n] = (into[n] || 0) + rate[i]); });
+    const load = {}, lossf = {}; spread(want, load);
+    names.forEach(n => {
+      // what does not fit on the link waits in its queue; what does not fit in the queue either is dropped
+      const c = cap(n), ld = load[n] || 0, before = qb[n]; let b = before + (ld - c) * 12500, lost = 0;       // 1 Mbit/s for 100 ms = 12500 bytes
+      if (b > qlim[n]) { lost = b - qlim[n]; b = qlim[n]; } else if (b < 0) b = 0;
+      qb[n] = b; drops[n] += lost / 1514; lossf[n] = lost ? lost / (ld * 12500) : 0;
+      // a few packets wait for a moment even on a link that is not full
+      const shown = Math.min(qlim[n], b + (rnd() < .6 * (ld / c) ** 2 ? 1514 * (1 + (rnd() * 3 | 0)) : 0));
+      [c, ld - (b - before + lost) / 12500, aqm[n], dly[n], Math.round(shown / 1514) * 1514, Math.round(drops[n]), Math.round(shown / 1514)].forEach((x, f) => vals[n][f][k] = x);
+    });
+    const x_app = [], x_transport = [];
+    CL.forEach((c, i) => {
+      const f = fl[i], kind = c[1], lf = Math.max(0, ...data[i].map(n => lossf[n])), g = want[i] * (1 - lf);
+      // a flow that lost packets slows down: TCP cuts its window (now and then down to almost nothing), the game lowers its bitrate
+      if (lf > 0 && want[i] > .05 && f.hold <= 0 && rnd() < Math.min(.9, .25 + 4 * lf)) {
+        if (kind === 3) f.tgt = Math.max(.3 * f.max, f.tgt * .85); else { f.ss = f.w * f.beta; f.w = rnd() < .06 ? f.w * .2 : f.ss; }
+        f.hold = 2 + rnd() * 4 | 0;
+      }
+      const wait = both[i].reduce((a, n) => a + qb[n] / (cap(n) * 125), 0);                                    // ms spent in the queues on the way there and back
+      const r = f.rtt = .7 * f.rtt + .3 * (both[i].reduce((a, n) => a + dly[n], 0) + wait + rnd() * 3);
+      f.dr = .6 * f.dr + .4 * g; if (g > .05) f.cwnd = Math.max(2, Math.round(f.w * r * .0863));
+      if (kind === 0) {
+        x_app.push([g]); x_transport.push([r, f.cwnd, f.dr, i % 2]);
+      } else if (kind === 3) {
+        x_app.push([r + 24 + rnd() * 3, g * 1000, Math.round(60 * (1 - Math.min(.5, 3 * lf))), 4 + rnd()]); x_transport.push([Math.round(g * 95), 1 + rnd() + wait * .08]);
+      } else {
+        if (f.seg > 0 && (f.seg -= g * .1) <= 0) {
+          // segment done: the player measures how fast it came and picks the next quality from that
+          f.buf += f.dur; f.del = f.size / ((k - f.t0 + 1) * .1) * 1000; f.tp = f.tp ? .6 * f.tp + .4 * f.del : f.del;
+          let j = REP.length - 1; while (j > 0 && REP[j] * V > .8 * f.tp) j--;
+          f.rep = f.buf < f.dur * 1.5 ? Math.min(j, Math.max(0, f.rep - 1)) : j;
+        }
+        const stall = f.buf <= 0; f.buf = Math.max(0, f.buf - 100);
+        x_app.push([REP[f.rep] * V, Math.round(f.buf), stall ? 100 : 0, Math.round(f.del), r]); x_transport.push([r, f.cwnd, f.dr, 1]);
+      }
+    });
+    graphs.push({ timestamp_ms: T0 + k * 100, x_app, x_transport, x_intf: active.map(nm => F.map((_, f) => vals[nm][f][k])), edge_index: [src, dst], edge_attr: ea,
+      active_nodes: [...CL.map(c => "app_" + c[0]), ...CL.map(c => "trans_" + c[0]), ...active], intf_nodes_active: active });
+  }
+  const ROLE = ["iperf client <- ", "VoD client -> ", "LLL client -> ", "gaming client <- "], KN = ["iperf", "vod", "lll", "gaming"], roles = {};
+  CL.forEach(c => roles[c[0]] = ROLE[c[1]] + c[2]);
+  SRV.forEach((h, j) => roles[h] = `${STYPE[j]} server on router ${at[h]} (serves ${KN.map((k, q) => SRV_OF[q] === j ? CL.filter(c => c[2] === h && c[1] === q).length + " " + k : "").filter(Boolean).join(", ")})`);
+  const of = kind => CL.filter(c => c[1] === kind).map(c => c[0]);
+  return { graphs, clients: { iperf: of(0), vod: of(1), lll: of(2), gaming: of(3) }, intf_features: F,
+    tcp_transport_features: ["rtt_ms", "cwnd", "delivery_rate", "cc"], gaming_transport_features: ["packets", "net_jitter_ms"],
+    iperf_app_features: ["bandwidth_mbps"], video_app_features: ["Rep_Level", "Buff_Level", "Stall_Dur", "Del_Rate", "RTT"],
+    gaming_app_features: ["e2e_avg_ms", "bitrate_kbps", "frames_decoded", "decode_avg_ms"],
+    aqm_encoding: { pfifo: 0, red: 1, codel: 2, fq_codel: 3, bfifo: 4 }, cc_encoding: { cubic: 0, bbr: 1, reno: 2, newreno: 3 }, bin_ms: 100,
+    intf_all: { names, features: FA, values: names.map(n => vals[n]) }, queue_limit_packets: { default: 100, intf: Object.fromEntries(names.filter(n => qlim[n] !== 151400).map(n => [n, qlim[n] / 1514])) }, topology_links: links, node_pos: POS, host_roles: roles, client_server: Object.fromEntries(CL.map(c => [c[0], c[2]])), path_direction: "data",
+    client_abr: Object.fromEntries(CL.filter(c => c[1] === "vod" || c[1] === "lll").map((c, n) => [c[0], ["conventional", "bba", "arbiter"][n % 3]])) };
+}
+function loadDemo(n, heavy) {
+  const d = demoBundle(n, heavy), run = parseGraph(d, "example-" + n + (heavy ? "-heavy" : ""));
+  run.demo = true; run.demoN = n; run.demoHeavy = !!heavy; setRun(run, d); setT(345);
+}
+
+/* ---------- loading ---------- */
+function note(kind, msg) {                     // the line under the header: only for what went wrong
+  const n = $("note"); n.className = kind === "err" ? "err" : ""; n.textContent = "";
+  if (msg && kind === "err") n.append(el("b", "", "Not loaded"), el("span", "", msg));
+}
+function setRun(run, d, topoTxt) {
+  R = run; R.rec = recNext; t = 0; tf = 0; playing = false; hoverT = null; vz = 1; vx = 0; vy = 0; geo = null; R.topoKey = d && d.topology_key || ""; R.cs = d && d.client_server || null; R.faultList = d && Array.isArray(d.faults) ? d.faults : null;
+  R.pathData = !!d && d.path_direction === "data";      // the file's paths follow the data (traced from the sending host)
+  let warn = null;
+  try {
+    const pairs = d && Array.isArray(d.topology_links) ? d.topology_links : topoTxt ? parseTopo(topoTxt) : null;
+    if (pairs) { if (!pairs.length) throw new Error("The topology has no links in it."); R.pairs = pairs; R.pos = d && d.node_pos || null; R.net = buildNet(R, pairs, R.pos); loadLayout(); }
+  } catch (e) { warn = e.message; }
+  view = R.net ? "net" : "tri";
+  sel = null; cmp = null; cmpPrev = null; ping = null; $("find").value = ""; R.flow = new Float32Array(R.NI);
+  buildFaults(R.faultList); if (listTab === "f" && !R.faults.length) listTab = "c";
+  $("tlpop").hidden = true; $("tlpop").dataset.k = "";          // nothing selected: the whole network at full strength
+  refreshAll();
+  if (warn) note("err", warn);
+}
+async function blobText(b) {                   // a file's text, unzipped when the file is gzip
+  const h = new Uint8Array(await b.slice(0, 2).arrayBuffer());
+  return h[0] === 0x1f && h[1] === 0x8b ? new Response(b.stream().pipeThrough(new DecompressionStream("gzip"))).text() : b.text();
+}
+async function loadFiles(files) {
+  let graph = null, gname = "", topo = null, ev = null; const errs = [];
+  for (const f of files) {
+    if (/\.pt$/i.test(f.name)) { errs.push(`${f.name}: a browser can't read .pt files. Open the run's _viewer.json from export_run.py instead.`); continue; }
+    const txt = await blobText(f);
+    if (/\.json(\.gz)?$/i.test(f.name) || txt.trimStart().startsWith("{")) {
+      try { const d = JSON.parse(txt); if (!Array.isArray(d.graphs)) throw 0; graph = d; gname = f.name.replace(/(_graph_snapshots|_viewer)?\.json(\.gz)?$/i, ""); }
+      catch (e) { errs.push(`${f.name}: not a run file. Open <run>_viewer.json (from export_run.py) or <run>_graph_snapshots.json.`); }
+    } else if (/^ts_ms,event_type/.test(txt.trimStart())) ev = parseEvents(txt);
+    else if (/^\s*Links:/m.test(txt)) topo = txt;
+    else errs.push(`${f.name}: not recognised. The viewer reads <run>_viewer.json (from export_run.py), or <run>_graph_snapshots.json plus the run's setup/interfaces.txt.`);
+  }
+  try {
+    if (graph) setRun(parseGraph(graph, gname), graph, topo);
+    else if (topo) {
+      if (R.demo) errs.push("Load a run file first.");
+      else { if (sel && sel.kind === "node") sel = null; if (cmp) cmp = cmp.filter(x => x.kind !== "node"); cmpPrev = null; R.fx = null; R.pairs = parseTopo(topo); R.pos = null; R.net = buildNet(R, R.pairs, null); loadLayout(); buildFaults(R.faultList); view = "net"; refreshAll(); }
+    }
+    // an events.csv next to a run file that has no fault list of its own: its faults, with the times as scheduled
+    if (ev && !(graph && Array.isArray(graph.faults))) {
+      if (R.demo && !graph) { if (!topo) errs.push("Load a run file first."); }
+      else { R.faultList = ev; buildFaults(ev); refreshAll(); }
+    }
+  } catch (e) { errs.push(e.message || String(e)); }
+  if (errs.length) note("err", errs.join(" "));
+}
+
+/* ---------- static UI for a run ---------- */
+function refreshAll() {
+  $("run").textContent = R.name;
+  $("exlabel").textContent = R.demo ? `Example: ${R.demoN} routers, ${R.demoHeavy ? "heavy" : "normal"} traffic` : "Examples";
+  for (const b of $("recs").querySelectorAll("button")) b.setAttribute("aria-pressed", !!R.rec && R.rec.id === b.dataset.id);
+  for (const b of $("demos").querySelectorAll("button")) b.setAttribute("aria-pressed", !!R.demo && +b.dataset.n === R.demoN);
+  for (const b of $("loads").querySelectorAll("button")) b.setAttribute("aria-pressed", !!R.demo && !!+b.dataset.h === R.demoHeavy);
+  note("", "");                               // the line under the header is for errors only; what the run is goes into the details panel (runFacts)
+  const kind = R.demo ? "Synthetic example" : R.rec ? "Recorded run" : "";
+  $("kind").textContent = kind; $("kind").hidden = !kind; $("kind").classList.toggle("warn", !!R.demo);
+  setView(view); buildList(); buildInspector(); invalidate();
+}
+function setView(v) {
+  view = v;
+  $("view-sel").value = v; $("view-sel").options[0].disabled = !R.net;
+  $("view-sel").title = R.net ? "" : "Add the run's setup/interfaces.txt to lay the run out as a network.";
+  const kinds = TYPES.filter(tp => R.clients.some(c => c.type === tp)), net = v === "net" && R.net;
+  $("key").innerHTML = (net ? `<span>${iconSvg("router")}router</span>` + (R.net.nodes.some(p => p.server) ? `<span>${iconSvg("server")}server</span>` : "") : "") +
+    kinds.map(tp => `<span>${net ? iconSvg(tp) : glyphSvg(tp)}${tp}${net ? " client" : ""}</span>`).join("") +
+    (net && !R.full ? `<span><svg width="18" height="12" viewBox="0 0 18 12"><path d="M0 6h18" stroke="var(--idle)" stroke-width="1.5" stroke-dasharray="3 3"/></svg>direction not in this file</span>` : "");
+  $("relayout").hidden = !(net && R.net.moved);
+  $("lay").hidden = !(net && R.net.real);       // a choice only when the run came with coordinates
+  $("single").hidden = $("quiet").hidden = !net;
+  $("single-sel").value = single ? "1" : "2"; $("quiet").setAttribute("aria-checked", quiet);
+  $("lay-sel").value = layMode;
+  invalidate();
+}
+const same = (a, b) => !!a && !!b && a.kind === b.kind && a.i === b.i;
+const nameOf = s => s.kind === "client" ? R.clients[s.i].host : s.kind === "node" ? R.net.nodes[s.i].id : R.intfNames[s.i];
+const kindName = s => s.kind === "client" ? R.clients[s.i].type + " client" + (R.clients[s.i].abr ? ", " + R.clients[s.i].abr : "") : s.kind === "intf" ? "interface" : !R.net.nodes[s.i].host ? "router" : R.net.nodes[s.i].server ? "server" : "host";
+const refreshSel = () => { buildInspector(); markRows(); invalidate(); };
+// A click selects. While comparing, a click adds the thing to the comparison, or takes it out if it is in it.
+// A Shift-click starts a comparison straight away: of what is selected and what is clicked.
+// A choice made anywhere but on the map is shown on the map: brought into view if it is outside, and marked for a moment.
+function select(kind, i, e, onMap) {
+  const next = kind ? { kind, i } : null;
+  if (cmp) { if (next && next.kind !== "fault") toggleCmp(next, onMap); return; }      // a fault is not something to compare
+  if (next && e && (e.shiftKey || e.metaKey || e.ctrlKey)) { const first = sel && !same(sel, next) ? [sel] : []; startCmp(first); toggleCmp(next, onMap); return; }
+  sel = next; buildInspector(); markRows(); if (next && !onMap) reveal(next); invalidate();
+}
+// The comparison: up to CMAX things, each with a colour slot (--k0 to --k4) that it keeps while it is in.
+const CMAX = 5;
+function startCmp(list) { cmpPrev = sel; sel = null; cmp = list.map((s, c) => ({ kind: s.kind, i: s.i, c })); refreshSel(); }
+function stopCmp() { cmp = null; sel = cmpPrev; cmpPrev = null; refreshSel(); }
+function toggleCmp(s, onMap) {
+  const at = cmp.findIndex(x => same(x, s));
+  if (at >= 0) cmp.splice(at, 1);
+  else if (cmp.length < CMAX) { let c = 0; while (cmp.some(x => x.c === c)) c++; cmp.push({ kind: s.kind, i: s.i, c }); if (!onMap) reveal(s, "k" + c); }
+  refreshSel();
+}
+function reveal(s, col) {
+  if (s.kind === "fault") {                      // a fault is shown where it is: at its router, or on its link
+    const f = R.faults[s.i]; s = f.b == null && f.nodes.length ? { kind: "node", i: f.nodes[0] } : f.intfs.length ? { kind: "intf", i: f.intfs[0] } : null;
+    if (!s) return;
+  }
+  ping = { s, col, t0: performance.now() };
+  if (view !== "net" || !R.net || !geo) return;
+  const N = R.net, n = s.kind === "node" ? s.i : N.idx.get(s.kind === "client" ? R.clients[s.i].host : nodeOf(R.intfNames[s.i])), q = n != null ? geo.P[n] : null; if (!q) return;
+  const cv = $("map"), w = cv.clientWidth, h = cv.clientHeight, m = 36;
+  if (q.x >= m && q.x <= w - m && q.y >= TOPH + m && q.y <= h - KEYH - m) return;
+  const dx = w / 2 - q.x, dy = (h - KEYH + TOPH) / 2 - q.y, x0 = vx, y0 = vy, t0 = performance.now(), id = ++panAnim;
+  if (STILL) { vx += dx; vy += dy; return; }
+  const step = () => { if (id !== panAnim) return; const a = Math.min(1, (performance.now() - t0) / 280), k = 1 - Math.pow(1 - a, 3); vx = x0 + dx * k; vy = y0 + dy * k; invalidate(); if (a < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function pingAt(c, x, y, r) {                  // two rings that grow and fade around what was just picked from a list
+  const a = (performance.now() - ping.t0) / 1100; if (a >= 1) { ping = null; return; }
+  c.strokeStyle = css[ping.col] || css.sel; c.lineWidth = 2.5;
+  for (const d of [0, .25]) { if (a <= d) continue; const b = (a - d) / (1 - d), k = 1 - Math.pow(1 - b, 3); c.globalAlpha = .8 * (1 - k); c.beginPath(); c.arc(x, y, r + 3 + 30 * k, 0, 7); c.stroke(); }
+  c.globalAlpha = 1; invalidate();
+}
+
+/* ---------- the lists: their order, and finding things by name ---------- */
+const SORTS = { c: [["name", "Name"], ["now", "Current value"], ["avg", "Average"]], i: [["name", "Name"], ["now", "Utilisation (now)"], ["busy", "Time > 90%"], ["drops", "Packets dropped"]] };
+let sortBy = { c: "name", i: "name" }, sortUp = { c: true, i: true };
+try { const o = JSON.parse(localStorage.getItem("dtnet-viewer-sort") || "null"); if (o) for (const k of ["c", "i"]) if (Array.isArray(o[k]) && SORTS[k].some(s => s[0] === o[k][0])) { sortBy[k] = o[k][0]; sortUp[k] = !!o[k][1]; } } catch (e) { /* the defaults */ }
+const saveSort = () => { try { localStorage.setItem("dtnet-viewer-sort", JSON.stringify({ c: [sortBy.c, sortUp.c], i: [sortBy.i, sortUp.i] })); } catch (e) { /* not remembered */ } };
+const fmtK = v => v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? Math.round(v / 1e3) + "k" : v >= 1e3 ? (v / 1e3).toFixed(1) + "k" : String(Math.round(v));
+// Per interface, over the whole run: the share of the snapshots in which it is more than 90% full, and the packets it
+// dropped (dropped_packets is a counter, so its rises are added up).
+function stats() {
+  if (R.st) return R.st;
+  const busy = new Float32Array(R.NI).fill(NaN), drops = new Float32Array(R.NI).fill(NaN), fd = R.intfF.indexOf("dropped_packets");
+  for (let i = 0; i < R.NI; i++) {
+    if (R.util) { let n = 0, m = 0; for (const u of R.util[i]) if (u === u) { n++; if (u > .9) m++; } if (n) busy[i] = m / n; }
+    if (fd >= 0) { let prev = NaN, s = NaN; for (const x of R.IF[fd][i]) { if (x !== x) continue; s = (s === s ? s : 0) + (prev === prev ? Math.max(0, x - prev) : 0); prev = x; } drops[i] = s; }
+  }
+  return R.st = { busy, drops };
+}
+
+let liveRows = [], ranks = [], rankedT = -1, rankAt = 0, found = [], findAct = 0;
+function buildList() {
+  const box = $("list"); box.textContent = ""; liveRows = []; ranks = []; found = [];
+  const q = $("find").value.trim();
+  $("find-x").hidden = !q; $("find-k").hidden = !!q; $("tabs").hidden = $("sortbar").hidden = !!q;
+  if (q) { buildFound(box, q); markRows(); return; }
+  $("tab-c").setAttribute("aria-selected", listTab === "c"); $("tab-i").setAttribute("aria-selected", listTab === "i"); $("tab-f").setAttribute("aria-selected", listTab === "f");
+  $("tab-f").textContent = R.faults.length ? "Faults · " + R.faults.length : "Faults";
+  if (listTab === "f") {
+    // Faults, in the order they happen. A row: when it begins, its kind and where, how long, a few words on its settings
+    // and the clients that were on it, and a bar that places it in the run (the violet tick is the playhead).
+    $("sortbar").hidden = true;
+    if (!R.faults.length) { box.append(el("p", "none nofault", R.faultList || R.demo ? "No faults." : "No fault info in this file.")); markRows(); return; }
+    const end = R.T - 1, secs = k => (Math.max(0, k) * R.binMs / 1000).toFixed(1) + " s", pc = k => Math.max(0, Math.min(100, end ? k / end * 100 : 0));
+    R.faults.forEach((f, i) => {
+      const r = el("button", "row flt"), ic = el("span", "fic"), nm = el("span", "fn"), track = el("span", "ftr"), head = el("s"); r.type = "button";
+      ic.innerHTML = faultSvg(f.kind); nm.append(el("b", "", f.name), el("i", "", f.b == null ? f.a : f.where));
+      const who = f.users.length ? " · " + f.users.length + " client" + (f.users.length === 1 ? "" : "s") : "";
+      const sub = !f.applied ? "not applied" + (f.note ? ": " + f.note : "") : !f.timed ? "time unknown" : !f.on ? "outside recorded window" : (f.k1 < Infinity ? secs(f.k1 - f.k0) + " · " : "") + faultBrief(f) + who;
+      const bar = (a, b, cls) => { const u = el("u", cls); u.style.left = pc(a) + "%"; u.style.width = Math.max(0, pc(Math.min(b, end)) - pc(a)) + "%"; track.append(u); };
+      if (f.on) { if (f.kind === "flap" && f.down.length) { bar(f.k0, f.k1, "all"); for (const [a, b] of f.down) bar(a, b); } else bar(f.k0, f.k1); }
+      track.append(head);
+      r.append(el("span", "fw", f.timed ? secs(f.k0) : "–"), ic, nm, el("span", "fs", sub), track);
+      r.title = f.name + ", " + f.where; r.onclick = () => pickFault(i); box.append(r);
+      let st = null;
+      liveRows.push({ r, kind: "fault", i, upd: k => {
+        const s = !f.on ? "" : k < f.k0 ? "next" : k < f.k1 ? "act" : "past";
+        if (s !== st) { if (st) r.classList.remove(st); if (s) r.classList.add(s); st = s; }
+        head.style.left = pc(k) + "%";
+      } });
+    });
+    markRows(); return;
+  }
+  const by = sortBy[listTab], ss = $("sort-sel");
+  ss.textContent = ""; for (const [v, lab] of SORTS[listTab]) { const o = el("option", "", lab); o.value = v; ss.append(o); } ss.value = by;
+  syncDir();
+  const N = R.net, bar = () => { const b = el("span", "ubar"), u = el("u"); b.append(u); return [b, u]; };
+  const pct = (u, v, x) => { u.style.width = (x === x ? Math.min(100, x * 100) : 0) + "%"; v.textContent = x === x ? Math.round(x * 100) + "%" : "–"; };
+  // a group: its header, then its rows in a box of their own, which is what gets put in order
+  const group = (label, col) => { const g = el("div", "grp"), body = el("div"), G = { body, us: [] }; g.append(el("span", "lab", label), el("span", "mono", col)); box.append(g, body); ranks.push(G); return G; };
+  const mean = at => { let s = 0, n = 0; for (let k = 0; k < R.T; k++) { const x = at(k); if (x === x) { s += x; n++; } } return n ? s / n : NaN; };
+  if (listTab === "c") {
+    // Hosts: the servers first, each with what its own interface sends, then the clients by kind.
+    // The value of a row is the one at the playhead, or its mean over the run when the rows are ordered by that.
+    const avg = by === "avg", tail = avg ? " · mean" : "";
+    const sv = N ? N.nodes.map((p, i) => [p, i]).filter(([p]) => p.server) : [];
+    if (sv.length) {
+      const G = group(`Servers · ${sv.length}`, R.fSend >= 0 ? "Mbps sent" + tail : "");
+      for (const [p, i] of sv) {
+        const r = el("button", "row"); r.type = "button"; r.innerHTML = iconSvg("server");
+        const nm = el("span", "", p.id), kind = /^\s*(\w+)\s+server/i.exec(R.roles[p.id] || ""), v = el("span", "v");
+        if (kind && !/^any$/i.test(kind[1])) nm.append(el("i", "", kind[1]));
+        r.append(nm, v); r.onclick = e => select("node", i, e); G.body.append(r);
+        const own = p.out.map(o => o.ii).filter(ii => ii >= 0);
+        const at = k => { let s = NaN; if (R.fSend >= 0) for (const ii of own) { const x = R.IF[R.fSend][ii][k]; if (x === x) s = (s === s ? s : 0) + x; } return s; };
+        const m = avg ? mean(at) : NaN, val = k => avg ? m : at(k);
+        G.us.push({ el: r, name: p.id, key: val });
+        liveRows.push({ r, kind: "node", i, upd: k => { v.textContent = fmt(val(k)); } });
+      }
+    }
+    for (const tp of TYPES) {
+      const cs = R.clients.map((c, i) => [c, i]).filter(([c]) => c.type === tp);
+      if (!cs.length) continue;
+      const f = Math.max(0, cs[0][0].appF.indexOf(PRIMARY[tp]));
+      const G = group(`${TYPE_HEAD[tp] || tp} clients · ${cs.length}`, cs[0][0].appF[f] ? cs[0][0].appF[f] + tail : "");
+      for (const [c, i] of cs) {
+        const r = el("button", "row"); r.type = "button"; r.innerHTML = iconSvg(tp);
+        const v = el("span", "v"), nm = el("span", "", c.host); if (c.abr) nm.append(el("i", "", c.abr)); r.append(nm, v);
+        r.onclick = e => select("client", i, e); G.body.append(r);
+        const at = k => c.app[f] ? c.app[f][k] : NaN, m = avg ? mean(at) : NaN, val = k => avg ? m : at(k);
+        G.us.push({ el: r, name: c.host, key: val });
+        liveRows.push({ r, kind: "client", i, upd: k => { v.textContent = fmt(val(k)); } });
+      }
+    }
+  } else {
+    // Routers as folders: a router's row sums up its interfaces; open it for its egress interfaces, one row each.
+    // A click on a router selects and opens it; a click on the selected router closes or opens it.
+    // What a row shows follows the order: the load at the playhead (a router: its busiest interface), the share of the
+    // run spent more than 90% full (a router: its worst interface), or the packets dropped (a router: all its interfaces).
+    const S = stats(), mode = by === "name" ? "now" : by, groups = new Map();
+    R.intfNames.forEach((nm, i) => { const m = /^(.*)-eth\d+$/.exec(nm), id = m ? m[1] : nm; if (id.startsWith("h_")) return; if (!groups.has(id)) groups.set(id, []); groups.get(id).push(i); });
+    R.open = R.open || new Set();
+    const ival = mode === "now" ? (i, k) => R.util ? R.util[i][k] : NaN : mode === "busy" ? i => S.busy[i] : i => S.drops[i];
+    const rval = (its, k) => { let m = NaN; for (const i of its) { const x = ival(i, k); if (x === x) m = m !== m ? x : mode === "drops" ? m + x : Math.max(m, x); } return m; };
+    let maxR = 0, maxI = 0;                      // drops have no natural scale: the bars are shares of the largest count
+    if (mode === "drops") for (const its of groups.values()) { maxR = Math.max(maxR, rval(its, 0) || 0); for (const i of its) maxI = Math.max(maxI, S.drops[i] || 0); }
+    const put = (u, v, x, max) => { if (mode !== "drops") return pct(u, v, x); u.style.width = (x === x && max ? Math.min(100, x / max * 100) : 0) + "%"; v.textContent = x === x ? fmtK(x) : "–"; };
+    const G = group(`Routers · ${groups.size}`, mode === "drops" ? "packets dropped" : mode === "busy" ? "time > 90% utilised" : R.util ? "busiest interface" : "");
+    for (const [id, its] of groups) {
+      const ni = N && N.idx.has(id) ? N.idx.get(id) : -1;
+      const wrap = el("div"), r = el("button", "row rrow"); r.type = "button";
+      const nm = el("span", "rn"), [b, u] = bar(), v = el("span", "v"), kids = el("div", "kids"), K = { body: kids, us: [] };
+      nm.innerHTML = iconSvg("router"); nm.append(id); r.append(el("span", "car"), nm, b, v);
+      const show = o => { o ? R.open.add(id) : R.open.delete(id); kids.hidden = !o; r.setAttribute("aria-expanded", o); };
+      show(R.open.has(id));
+      r.onclick = e => { const was = ni >= 0 && sel && sel.kind === "node" && sel.i === ni; show(ni >= 0 && !was ? true : !R.open.has(id)); if (ni >= 0 && !was) select("node", ni, e); };
+      wrap.append(r, kids); G.body.append(wrap); G.us.push({ el: wrap, name: id, key: k => rval(its, k) }); ranks.push(K);
+      liveRows.push({ r, kind: "node", i: ni, upd: k => put(u, v, rval(its, k), maxR) });
+      for (const i of its) {
+        const q = el("button", "row irow"); q.type = "button";
+        const o = ni >= 0 ? N.nodes[ni].out.find(o => o.ii === i) : null, name = el("span", "", R.intfNames[i].startsWith(id + "-") ? R.intfNames[i].slice(id.length + 1) : R.intfNames[i]), [b2, u2] = bar(), v2 = el("span", "v");
+        if (o) name.append(el("i", "", "→ " + N.nodes[o.to].id));
+        q.title = R.intfNames[i] + (o ? " → " + N.nodes[o.to].id : ""); q.append(name, b2, v2); q.onclick = e => select("intf", i, e); kids.append(q);
+        K.us.push({ el: q, name: R.intfNames[i], key: k => ival(i, k) });
+        liveRows.push({ r: q, kind: "intf", i, open: () => show(true), upd: k => put(u2, v2, ival(i, k), maxI) });
+      }
+    }
+  }
+  rankList(false); markRows();
+}
+function syncDir() {
+  const by = sortBy[listTab], up = sortUp[listTab], sd = $("sort-dir");
+  sd.dataset.up = up ? "1" : "0";
+  sd.title = by === "name" ? (up ? "A to Z" : "Z to A") : up ? "Lowest first" : "Highest first";
+  sd.setAttribute("aria-label", sd.title);
+}
+// Put the rows of every group in order. Rows without a value go last either way. With move, each row slides from where
+// it was to where it now is, so that a change of order can be followed by eye.
+function rankList(move) {
+  const by = sortBy[listTab], dir = sortUp[listTab] ? 1 : -1, box = $("list"), slid = [], had = box.contains(document.activeElement) ? document.activeElement : null;
+  for (const G of ranks) {
+    if (G.us.length < 2) continue;
+    const order = by === "name" ? G.us.slice().sort((a, b) => nat(a.name, b.name) * dir)
+      : G.us.map(u => [u, u.key(t)]).sort((a, b) => (a[1] !== a[1]) - (b[1] !== b[1]) || (a[1] - b[1]) * dir || nat(a[0].name, b[0].name)).map(x => x[0]);
+    let n = G.body.firstElementChild, moved = false;
+    for (const u of order) { if (u.el !== n) { moved = true; break; } n = n.nextElementSibling; }
+    if (!moved) continue;
+    const was = move && !STILL && G.body.offsetParent ? order.map(u => [u.el, u.el.getBoundingClientRect().top]) : [];
+    G.body.append(...order.map(u => u.el));
+    slid.push(...was);
+  }
+  if (had && document.activeElement !== had) had.focus({ preventScroll: true });
+  if (slid.length) {
+    const b = box.getBoundingClientRect(), seen = y => y > b.top - 60 && y < b.bottom + 20;
+    for (const [e, y0] of slid) { const y1 = e.getBoundingClientRect().top; if (y0 !== y1 && (seen(y0) || seen(y1))) e.animate([{ transform: `translateY(${y0 - y1}px)` }, { transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.7,.2,1)" }); }
+  }
+  rankedT = t; rankAt = performance.now();
+}
+function markRows() {
+  const box = $("list");
+  for (const l of liveRows) {
+    const me = { kind: l.kind, i: l.i }, on = same(sel, me), m = cmp ? cmp.find(x => same(x, me)) : null;
+    l.r.classList.toggle("on", on); l.r.classList.toggle("cmpd", !!m); if (m) l.r.style.setProperty("--k", `var(--k${m.c})`);
+    if (!on) continue;
+    if (l.open) l.open();                      // a selected interface opens its router
+    const a = l.r.getBoundingClientRect(), b = box.getBoundingClientRect();   // into view inside the list only; the page itself stays put
+    if (a.top < b.top + 28) box.scrollTop -= b.top + 28 - a.top; else if (a.bottom > b.bottom) box.scrollTop += a.bottom - b.bottom;
+  }
+}
+
+// Finding: every router, host and interface of the run, by name. Each word typed has to match: the whole name, one of
+// its parts ("13" in h_13_2), the start of a part, anywhere in the name, the kind of thing ("vod", "server"), or, for
+// an interface, the node it leads to. The better the match, the higher the row.
+const INTF_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9.5M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="var(--muted)" stroke-width="1.6"/></svg>`;
+function findIndex() {
+  if (R.fx) return R.fx;
+  const N = R.net, items = [], to = new Map();
+  const push = o => { o.low = o.name.toLowerCase(); o.tk = o.low.split(/[^a-z0-9]+/).filter(Boolean); items.push(o); };
+  if (N) N.nodes.forEach((p, i) => {
+    for (const o of p.out) if (o.ii >= 0) to.set(o.ii, N.nodes[o.to].id);
+    if (!p.host) push({ sec: 0, kind: "node", i, name: p.id, icon: "router", words: ["router"] });
+    else if (p.client < 0) {
+      const k = /^\s*(\w+)\s+server/i.exec(R.roles[p.id] || ""), tp = k && !/^any$/i.test(k[1]) ? k[1].toLowerCase() : "";
+      push({ sec: 1, kind: "node", i, name: p.id, icon: p.server ? "server" : "host", tag: p.server ? (tp ? tp + " " : "") + "server" : "host", words: p.server ? ["server", tp] : ["host"] });
+    }
+  });
+  R.clients.forEach((c, i) => push({ sec: 2, kind: "client", i, name: c.host, icon: c.type, tag: c.type + (c.abr ? " · " + c.abr : ""), words: [c.type, "client", c.type === "vod" || c.type === "lll" ? "video" : "", c.abr.toLowerCase()] }));
+  R.intfNames.forEach((nm, i) => push({ sec: 3, kind: "intf", i, name: nm, icon: "intf", tag: to.has(i) ? "→ " + to.get(i) : "", to: to.has(i) ? to.get(i).toLowerCase() : null, words: ["interface"] }));
+  return R.fx = items;
+}
+function marked(name, ws) {                    // the name, with the typed parts underlined
+  const low = name.toLowerCase(), on = new Uint8Array(name.length), out = [];
+  for (const w of ws) { const p = low.indexOf(w); if (p >= 0) on.fill(1, p, p + w.length); }
+  for (let a = 0; a < name.length;) { let b = a; while (b < name.length && on[b] === on[a]) b++; out.push(on[a] ? el("mark", "", name.slice(a, b)) : name.slice(a, b)); a = b; }
+  return out;
+}
+function buildFound(box, q) {
+  const ws = q.toLowerCase().split(/\s+/).filter(Boolean), secs = [[], [], [], []], LAB = ["Routers", "Servers", "Clients", "Interfaces"], MAX = 40;
+  for (const it of findIndex()) {
+    let score = 0;
+    for (const w of ws) {
+      let s = it.low === w ? 0 : it.tk.includes(w) ? 1 : it.low.startsWith(w) || it.tk.some(x => x.startsWith(w)) ? 2 : it.low.includes(w) ? 3 : -1;
+      if (s < 0 && /[a-z]/.test(w) && it.words.some(x => x && x.startsWith(w))) s = 4;
+      if (s < 0 && it.to === w) s = 5;
+      if (s < 0) { score = -1; break; }
+      score += s;
+    }
+    if (score >= 0) secs[it.sec].push([score, it]);
+  }
+  for (const a of secs) a.sort((x, y) => x[0] - y[0] || nat(x[1].name, y[1].name));
+  const order = [0, 1, 2, 3].filter(n => secs[n].length).sort((a, b) => secs[a][0][0] - secs[b][0][0] || a - b);   // the section with the best match first: Enter takes the first row
+  if (!order.length) {
+    const p = el("div", "nores"); p.append(el("b", "", `No results for “${q}”.`)); box.append(p); return;
+  }
+  for (const n of order) {
+    const a = secs[n], g = el("div", "grp"); g.append(el("span", "lab", `${n === 1 && a.some(x => x[1].icon === "host") ? "Hosts" : LAB[n]} · ${a.length}`)); box.append(g);
+    for (const [, it] of a.slice(0, MAX)) {
+      const r = el("button", "row frow"), nm = el("span"); r.type = "button"; r.innerHTML = it.icon === "intf" ? INTF_SVG : iconSvg(it.icon);
+      nm.append(...marked(it.name, ws)); if (it.tag) nm.append(el("i", "", it.tag));
+      r.append(nm); r.title = it.name + (it.tag ? "  " + it.tag : ""); r.onclick = e => select(it.kind, it.i, e); box.append(r);
+      found.push({ r, it }); liveRows.push({ r, kind: it.kind, i: it.i, upd: () => {} });
+    }
+    if (a.length > MAX) box.append(el("div", "more", `+${a.length - MAX} more`));
+  }
+  findAct = Math.max(0, Math.min(findAct, found.length - 1)); found[findAct].r.classList.add("act");
+}
+function setAct(n) {
+  if (found[findAct]) found[findAct].r.classList.remove("act");
+  findAct = n; const r = found[n].r, box = $("list"), a = r.getBoundingClientRect(), b = box.getBoundingClientRect(); r.classList.add("act");
+  if (a.top < b.top + 28) box.scrollTop -= b.top + 28 - a.top; else if (a.bottom > b.bottom) box.scrollTop += a.bottom - b.bottom;
+}
+function clearFind() {                         // back to the lists, on the tab that holds what is selected
+  $("find").value = ""; findAct = 0;
+  if (sel) listTab = sel.kind === "fault" ? "f" : sel.kind === "client" || (sel.kind === "node" && R.net.nodes[sel.i].host) ? "c" : "i";
+  buildList(); invalidate();
+}
+
+// One chart of the metrics panel: a title and one line per entry of lines ({d, color, extra}). Alone, a line is drawn the
+// usual way, filled underneath. With flat (a comparison) every line is plain, in its thing's colour, with its own value.
+function addChart(box, title, lines, flat) {
+  const w = el("div", "chart"), hd = el("div", "hd"), name = el("span"), val = el("span", "val"), cv = el("canvas"), series = [];
+  name.innerHTML = title; hd.append(name, val); w.append(hd, cv); box.append(w);
+  for (const L of lines) { series.push({ d: L.d, color: L.color }); for (const x of L.extra || []) series.push(flat ? { ...x, color: L.color } : x); }
+  let max = 0, min = 0;
+  for (const s of series) for (const x of s.d) if (x === x) { if (x > max) max = x; if (x < min) min = x; }
+  const outs = lines.map(L => { if (!flat) return val; const s = el("span"); s.style.color = `var(--${L.color})`; val.append(s); return s; });
+  wirePlot(cv); charts.push({ cv, series, flat: !!flat, max: max || 1, min, upd: k => lines.forEach((L, n) => { outs[n].textContent = fmt(L.d[k]); }) });
+}
+// The charts a selection has, as a list: the section each goes under, a key that says what it measures (two things are
+// drawn into one chart where the keys agree), its title and its series.
+function chartSpecs(s) {
+  const out = [];
+  if (s.kind === "client") {
+    const c = R.clients[s.i], ccI = c.trF.indexOf("cc");
+    c.appF.forEach((f, j) => out.push({ sec: "Application", key: "app:" + f, title: f, d: c.app[j], color: c.type }));
+    c.trF.forEach((f, j) => { if (j !== ccI) out.push({ sec: "Transport", key: "tr:" + f, title: f, d: c.tr[j], color: c.type }); });
+  } else if (s.kind === "node") {
+    // the dataset has no per-router fields: these are sums over the node's egress queues, made here
+    const o = R.net.nodes[s.i].out.filter(o => o.ii >= 0), many = o.length > 1;
+    if (o.length) for (const f of [R.fSend, R.intfF.indexOf("backlog_bytes"), R.intfF.indexOf("dropped_packets")]) {
+      if (f < 0) continue;
+      const sum = new Float32Array(R.T).fill(NaN);
+      for (const x of o) { const d = R.IF[f][x.ii]; for (let k = 0; k < R.T; k++) if (d[k] === d[k]) sum[k] = (sum[k] === sum[k] ? sum[k] : 0) + d[k]; }
+      out.push({ sec: many ? "All interfaces (sum)" : "Interface", csec: "Interfaces, summed", key: "sum:" + R.intfF[f], title: R.intfF[f] + (many ? ", summed" : ""), ctitle: R.intfF[f], d: sum, color: "ink" });
+    }
+  } else {
+    const i = s.i, aqmI = R.intfF.indexOf("aqm"), both = R.fSend >= 0 && R.fRate >= 0;
+    if (both) out.push({ sec: "Queue and link", key: "if:send", title: `actual_send_rate_mbps<i class="dash"></i>rate_mbps`, d: R.IF[R.fSend][i], color: "ink", extra: [{ d: R.IF[R.fRate][i], color: "muted", dash: true }] });
+    R.intfF.forEach((f, j) => { if (j !== aqmI && !(both && (j === R.fSend || j === R.fRate))) out.push({ sec: "Queue and link", key: "if:" + f, title: f, d: R.IF[j][i], color: "ink" }); });
+  }
+  return out;
+}
+// A path as a chain in box: each node the data passes, and between two nodes an arrow that stands for the egress interface
+// of the node it leaves. Nodes and arrows are buttons that select what they show. me: the host whose path it is.
+function buildRoute(box, p, me) {
+  box.textContent = ""; const N = R.net, hops = [];
+  if (!p.length) { box.append(el("span", "none", "No path.")); return hops; }
+  const node = id => {
+    const n = N && N.idx.has(id) ? N.idx.get(id) : -1, q = n >= 0 ? N.nodes[n] : null, host = q ? q.host : id.startsWith("h_");
+    const ci = q ? q.client : R.clients.findIndex(c => c.host === id), kind = !host ? "router" : q && q.server ? "server" : ci >= 0 ? R.clients[ci].type : "host";
+    const go = id === me ? null : ci >= 0 ? e => select("client", ci, e) : n >= 0 ? e => select("node", n, e) : null;
+    const b = el(go ? "button" : "span", "rnode" + (host ? " end" : "") + (id === me ? " me" : ""));
+    if (host) { b.innerHTML = iconSvg(kind); b.append(id); } else b.textContent = id;
+    b.title = (host && ci >= 0 ? kind + " client " : kind + " ") + id; if (go) { b.type = "button"; b.onclick = go; }
+    return b;
+  };
+  let pend = null, last = null;                // the node the last arrow led to, drawn when the next arrow starts or the path ends
+  for (const ii of p) {
+    const nm = R.intfNames[ii], from = nodeOf(nm), o = N && N.idx.has(from) ? N.nodes[N.idx.get(from)].out.find(o => o.ii === ii) : null, to = o ? N.nodes[o.to].id : null;
+    if (pend != null && pend !== from) box.append(node(pend), el("span", "rgap", "…"));      // the next interface is not on that node: a break in the chain
+    const seg = el("span", "rseg"), b = el("button", "rhop"); b.type = "button"; b.append(el("span", "", nm.slice(nm.lastIndexOf("-") + 1)), el("i")); b.onclick = e => select("intf", ii, e);
+    seg.append(node(from), b); box.append(seg); last = seg; hops.push({ b, ii, name: nm + (to ? " → " + to : "") }); pend = to;
+  }
+  if (pend != null) last.append(node(pend));   // the end of the path stays on the line of the arrow that reaches it
+  return hops;
+}
+function chipRow(box, label) { box.append(el("div", "lab sec", label)); const c = el("div", "chips"); box.append(c); return c; }
+function runFacts() {                          // what the loaded run is, as short label and value pairs for the details panel
+  const N = R.net, by = TYPES.map(tp => [tp, R.clients.filter(c => c.type === tp).length]).filter(x => x[1]), rows = [];
+  if (R.demo) rows.push(["Data", "generated example, not a recording"]);
+  if (R.topoKey) rows.push(["Topology", R.topoKey]);
+  if (N) { rows.push(["Routers", String(N.nr)]); const s = N.nodes.filter(p => p.server).length; if (s) rows.push(["Servers", String(s)]); }
+  rows.push(["Clients", String(R.clients.length)]);
+  for (const [tp, n] of by) rows.push(["\u00a0\u00a0" + tp, String(n)]);
+  rows.push(["Interfaces", String(R.NI)]);
+  rows.push(["Length", fmt((R.T - 1) * R.binMs / 1000) + " s"]);
+  rows.push(["Snapshots", R.T + " × " + R.binMs + " ms"]);
+  const nf = R.faultList ? R.faults.length : R.rec && R.rec.faults ? R.rec.faults.length : R.demo ? 0 : -1;       // just how many: the Faults tab has the rest
+  rows.push(["Faults", nf < 0 ? "not in this file" : nf ? String(nf) : "none"]);
+  if (R.rec && R.rec.drops != null) rows.push(["Router drops", R.rec.drops ? R.rec.drops.toLocaleString("en-US") + " on " + R.rec.drop_queues + " interface" + (R.rec.drop_queues === 1 ? "" : "s") : "none"]);
+  if (!R.demo && !R.full) rows.push(["Note", "paths only; open the _viewer.json from export_run.py to see every link"]);
+  return rows;
+}
+function buildInspector() {
+  const box = $("i-body"); box.textContent = ""; charts = []; dyn = null;
+  const b = $("cmp-btn"); b.setAttribute("aria-pressed", !!cmp); b.lastElementChild.textContent = cmp ? "Done" : "Compare";
+  $("cmp").hidden = !cmp; $("i-title").hidden = !!cmp;
+  if (cmp) { compareView(box); return; }
+  const specs = sel && sel.kind !== "fault" ? chartSpecs(sel) : [];
+  inspect(box, name => {
+    const s = specs.filter(x => x.sec === name); if (!s.length) return;
+    box.append(el("div", "lab sec", name));
+    for (const sp of s) addChart(box, sp.title, [{ d: sp.d, color: sp.color, extra: sp.extra }]);
+  });
+}
+// The panel while comparing: who is in, then charts and nothing else. A measure that two or more of the things have is
+// one chart with a line each. What only one of them has follows under that thing's name.
+function compareView(box) {
+  const head = $("cmp"), n = cmp.length; head.textContent = "";
+  $("i-kind").textContent = n ? `Comparing · ${n}` : "Comparing";
+  if (n) {
+    const chips = el("div", "cchips");
+    for (const m of cmp) {
+      const ch = el("span", "cchip"), nb = el("button", "cn"), x = el("button", "cx", "×"); nb.type = x.type = "button"; ch.style.setProperty("--k", `var(--k${m.c})`);
+      nb.append(el("i"), nameOf(m)); nb.title = `${kindName(m)} ${nameOf(m)}`; nb.onclick = () => { reveal(m, "k" + m.c); invalidate(); };
+      x.title = "Remove"; x.setAttribute("aria-label", `Remove ${nameOf(m)} from the comparison`); x.onclick = () => toggleCmp(m, true);
+      ch.append(nb, x); chips.append(ch);
+    }
+    head.append(chips);
+  }
+  head.append(el("p", n < 2 ? "chint big" : "chint", !n ? "Select items on the map or in the lists." : n === 1 ? "Select one more." : n >= CMAX ? `Max ${CMAX}. Remove one first.` : "Click to add. Click again to remove."));
+  sharedCharts(box, cmp.map(m => ({ name: nameOf(m), kind: kindName(m), color: "k" + m.c, specs: chartSpecs(m) })));
+}
+// The charts of several things ({name, kind, color, specs}) together: a measure that two or more of them have is one
+// chart with a line each; what only one of them has follows under that thing's name.
+function sharedCharts(box, T) {
+  const n = T.length, count = new Map(), done = new Set();
+  for (const x of T) for (const sp of x.specs) count.set(sp.key, (count.get(sp.key) || 0) + 1);
+  let sec = null;
+  for (const x of T) for (const sp of x.specs) {
+    if (count.get(sp.key) < 2 || done.has(sp.key)) continue; done.add(sp.key);
+    const lines = []; for (const y of T) { const z = y.specs.find(q => q.key === sp.key); if (z) lines.push({ d: z.d, color: y.color, extra: z.extra }); }
+    if ((sp.csec || sp.sec) !== sec) box.append(el("div", "lab sec", sec = sp.csec || sp.sec));
+    addChart(box, sp.ctitle || sp.title, lines, true);
+  }
+  for (const x of T) {
+    const own = x.specs.filter(sp => count.get(sp.key) < 2); if (!own.length && x.specs.length) continue;
+    if (n > 1) { const h = el("div", "thead"); h.style.setProperty("--k", `var(--${x.color})`); h.append(x.name, el("span", "", x.kind)); box.append(h); }
+    if (!x.specs.length) { box.append(el("p", "none hint", "No data.")); continue; }
+    sec = null;
+    for (const sp of own) { if (sp.sec !== sec) box.append(el("div", "lab sec", sec = sp.sec)); addChart(box, sp.title, [{ d: sp.d, color: x.color, extra: sp.extra }], true); }
+  }
+}
+function inspect(box, section) {
+  if (!sel) {
+    const rIdx = []; R.intfNames.forEach((nm, i) => { if (!nm.startsWith("h_")) rIdx.push(i); });
+    $("i-kind").textContent = "Whole network"; $("i-title").textContent = "";
+    const kv = el("dl", "kv"); box.append(kv);
+    for (const [k, v] of runFacts()) {
+      const dd = el("dd", "", v); kv.append(el("dt", "", k), dd);
+      if (k === "Faults" && R.faults.length) {      // the count opens the Faults tab
+        const b = el("button", "lnk", v + " · show"); b.type = "button"; b.title = "Open the Faults tab"; b.onclick = () => { $("find").value = ""; listTab = "f"; buildList(); invalidate(); };
+        dd.textContent = ""; dd.append(b);
+      }
+    }
+    if (!rIdx.length) return;
+    box.append(el("div", "lab sec", "All router interfaces (sum)"));
+    if (R.util) { const full = new Float32Array(R.T); for (const i of rIdx) { const u = R.util[i]; for (let k = 0; k < R.T; k++) if (u[k] > .9) full[k]++; } addChart(box, "interfaces above 90% utilisation", [{ d: full, color: "ink" }]); }
+    for (const f of [R.fSend, R.intfF.indexOf("backlog_bytes"), R.intfF.indexOf("dropped_packets")]) {
+      if (f < 0) continue;
+      const sum = new Float32Array(R.T); for (const i of rIdx) { const d = R.IF[f][i]; for (let k = 0; k < R.T; k++) if (d[k] === d[k]) sum[k] += d[k]; }
+      addChart(box, R.intfF[f] + ", summed", [{ d: sum, color: "ink" }]);
+    }
+    return;
+  }
+  if (sel.kind === "fault") {
+    // A fault: what it is and when, as short facts; where it is and who was on it, as chips; then the charts of the link
+    // or router it hit, where its red band shows what it did.
+    const f = R.faults[sel.i], N = R.net, secs = k => (Math.max(0, k) * R.binMs / 1000).toFixed(1) + " s", rows = [], things = [];
+    $("i-kind").textContent = f.name; $("i-title").textContent = f.b == null ? f.a : f.where;
+    if (!f.applied) rows.push(["Applied", "no" + (f.note ? ", " + f.note : "")]);
+    if (f.timed) {
+      rows.push([f.applied ? "From" : "Scheduled start", secs(f.k0)], ["To", f.k1 < Infinity ? secs(f.k1) : "the end of the run"]);
+      if (f.k1 < Infinity) rows.push(["Duration", secs(f.k1 - f.k0)]);
+      if (f.planned) rows.push(["Times", "as scheduled"]);
+      if (f.applied && !f.on) rows.push(["Note", "outside recorded window"]);
+    } else rows.push(["When", "unknown"]);
+    if (f.kFull === f.kFull) rows.push(["Full delay at", secs(f.kFull)]);
+    if (f.kind === "flap" && f.down.length) rows.push(["Down count", String(f.down.length)]);
+    if (f.kind === "router" && f.links) rows.push(["Links down", String(f.links)]);
+    for (const [k, v] of Object.entries(f.params)) { if (k === "surge_hosts" || (k === "ramp_s" && !+v)) continue; const L = FPARAM[k]; rows.push([L ? L[0] : k, k === "direction" ? (v === "both" ? "both ways" : String(v).replace("->", " → ")) : v + (L ? L[1] : "")]); }
+    for (const part of f.detail.split(";").slice(0, 2)) { const q = part.indexOf("="); if (q > 0) rows.push([part.slice(0, q) === "link_bw" ? "Link capacity" : part.slice(0, q) === "offered" ? "Load" : part.slice(0, q), part.slice(q + 1).replace(/Mbps/g, " Mbps")]); }
+    const kv = el("dl", "kv"); for (const [k, v] of rows) kv.append(el("dt", "", k), el("dd", "", v)); box.append(kv);
+    const hostChip = id => {                     // a host by name: a button when the map knows it
+      const n = N && N.idx.has(id) ? N.idx.get(id) : -1, q = n >= 0 ? N.nodes[n] : null, cl = q && q.client >= 0 ? R.clients[q.client] : null, b = el(q ? "button" : "span", "chip");
+      if (q) { b.type = "button"; b.innerHTML = iconSvg(cl ? cl.type : q.server ? "server" : "host"); b.onclick = e => cl ? select("client", q.client, e) : select("node", n, e); }
+      b.append(id); return b;
+    };
+    if (f.b == null) {
+      if (N && f.nodes.length) {
+        const b = el("button", "chip"); b.type = "button"; b.innerHTML = iconSvg("router"); b.append(f.a); b.onclick = e => select("node", f.nodes[0], e); chipRow(box, "Router").append(b);
+        things.push({ name: f.a, kind: "router", color: "ink", specs: chartSpecs({ kind: "node", i: f.nodes[0] }) });
+      }
+    } else if (f.intfs.length) {
+      const two = f.intfs.length > 1, row = chipRow(box, two ? "Link (both directions)" : "Link (affected direction)");
+      f.intfs.slice(0, 2).forEach((ii, n) => {
+        const color = two ? "k" + (n + 1) : "ink", b = el("button", "chip"), dot = el("i", "kdot"); b.type = "button"; dot.style.background = `var(--${color})`;
+        b.append(dot, R.dir[ii] || R.intfNames[ii]); b.title = R.intfNames[ii]; b.onclick = e => select("intf", ii, e); row.append(b);
+        things.push({ name: R.intfNames[ii], kind: "interface", color, specs: chartSpecs({ kind: "intf", i: ii }) });
+      });
+    }
+    if (f.params.surge_hosts) { const row = chipRow(box, "Traffic sources"); for (const id of String(f.params.surge_hosts).split(/\s+/).filter(Boolean)) row.append(hostChip(id)); }
+    if (f.timed) {
+      // the clients that were on it, each with what the run's traceroutes recorded of its path: those whose path changed first
+      const H = f.users.map(ci => ({ ci, ...pathSteps(ci, f) })).sort((a, b) => a.rank - b.rank || nat(R.clients[a.ci].host, R.clients[b.ci].host));
+      box.append(el("div", "lab sec", `Clients on this ${f.b == null ? "router" : "link"} at fault start · ${H.length}`));
+      if (!H.length) box.append(el("p", "none", "None."));
+      else for (const h of H) box.append(pathRow(h, f));
+    }
+    sharedCharts(box, things);
+    return;
+  }
+  if (sel.kind === "client") {
+    const c = R.clients[sel.i];
+    const N = R.net, sn = N ? N.srv[sel.i] : -1;
+    $("i-kind").textContent = "Client"; $("i-title").textContent = c.host;
+    { const kv = el("dl", "kv"); kv.append(el("dt", "", "Type"), el("dd", "", TYPE_LABEL[c.type])); if (sn >= 0) kv.append(el("dt", "", "Server"), el("dd", "", N.nodes[sn].id)); box.append(kv); }
+    section("Application"); section("Transport");
+    const ccI = c.trF.indexOf("cc");
+    if (c.abr) chipRow(box, "ABR algorithm").append(el("span", "chip", c.abr));
+    const ccChips = ccI >= 0 ? chipRow(box, "Congestion control") : null;
+    // the path, drawn as a chain. Current runs traced it from the host that sends the data, so it is the route of the data
+    box.append(el("div", "lab sec", R.pathData ? "Path of data" : "Path, client to server"));
+    const route = el("div", "route"); box.append(route);
+    let lastPath = null, lastCc = null, hops = [];
+    dyn = k => {
+      if (ccChips) { const v = c.tr[ccI][k]; if (v !== lastCc) { lastCc = v; ccChips.textContent = ""; ccChips.append(el("span", "chip", R.enc.cc[v] != null ? R.enc.cc[v] : fmt(v))); } }
+      const p = c.path[k]; if (p !== lastPath) { lastPath = p; hops = buildRoute(route, p, c.host); }
+      for (const h of hops) {                  // each arrow in the colour of its queue at the playhead, as on the map
+        const u = fillOf(h.ii, k), col = u === u ? rampQ(u) : css.idle, tip = h.name + (u === u ? ", queue " + Math.round(u * 100) + "%" : "");
+        if (h.col !== col) h.b.style.setProperty("--c", h.col = col);
+        if (h.tip !== tip) h.b.title = h.tip = tip;
+      }
+    };
+  } else if (sel.kind === "node") {
+    const N = R.net, p = N.nodes[sel.i], out = p.out.filter(o => o.ii >= 0), nb = p.nb.map(j => N.nodes[j]), nh = nb.filter(q => q.host).length;
+    $("i-kind").textContent = p.host ? (p.server ? "Server" : "Host") : "Router"; $("i-title").textContent = p.id;
+    if (p.host && R.roles[p.id]) { const kv = el("dl", "kv"); kv.append(el("dt", "", "Role"), el("dd", "", R.roles[p.id])); box.append(kv); }
+    const mine = N.served.get(sel.i) || [];
+    if (!p.host && nh) {       // a router's hosts: any number of servers and clients hang off it, each on its own link
+      const row = chipRow(box, `Hosts · ${nh}`);
+      p.nb.forEach(j => { const q = N.nodes[j]; if (!q.host) return; const cl = q.client >= 0 ? R.clients[q.client] : null, b = el("button", "chip"); b.type = "button";
+        b.innerHTML = iconSvg(cl ? cl.type : q.server ? "server" : "host"); b.append(q.id); b.onclick = e => cl ? select("client", q.client, e) : select("node", j, e); row.append(b); });
+    }
+    if (mine.length) {
+      const row = chipRow(box, `Clients · ${mine.length}`);
+      for (const ci of mine) { const c = R.clients[ci], b = el("button", "chip"); b.type = "button"; b.innerHTML = iconSvg(c.type); b.append(c.host); b.onclick = e => select("client", ci, e); row.append(b); }
+    }
+    if (!out.length) { box.append(el("p", "none hint", "This file has no data for this node's interfaces.")); return; }
+    section("All interfaces (sum)"); section("Interface");
+    box.append(el("div", "lab sec", `Interfaces · ${out.length}`));
+    const hd = el("div", "nrow nhead"); hd.append(el("span", "", "egress queue"), el("span", "", "towards"), el("span", "", "Mbps sent"), el("span", "", "delay ms")); box.append(hd);
+    const rows = out.map(o => {
+      const r = el("button", "nrow"), a = el("span"), b = el("span"); r.type = "button";
+      r.append(el("span", "", R.intfNames[o.ii]), el("span", "", "→ " + N.nodes[o.to].id), a, b); r.onclick = e => select("intf", o.ii, e); box.append(r);
+      return k => { a.textContent = R.fSend >= 0 ? fmt(R.IF[R.fSend][o.ii][k]) : "–"; b.textContent = R.fDelay >= 0 ? fmt(R.IF[R.fDelay][o.ii][k]) : "–"; };
+    });
+    dyn = k => { for (const upd of rows) upd(k); };
+  } else {
+    const i = sel.i, nm = R.intfNames[i];
+    $("i-kind").textContent = "Interface"; $("i-title").textContent = nm;
+    if (R.dir[i]) { const kv = el("dl", "kv"); kv.append(el("dt", "", "Direction"), el("dd", "", R.dir[i])); box.append(kv); }
+    section("Queue and link");
+    const aqmI = R.intfF.indexOf("aqm");
+    const aqmChips = aqmI >= 0 ? chipRow(box, "AQM") : null;
+    const users = chipRow(box, "Clients using this interface");
+    let lastKey = null, lastAqm = null;
+    dyn = k => {
+      if (aqmChips) { const v = R.IF[aqmI][i][k]; if (!Object.is(v, lastAqm)) { lastAqm = v; aqmChips.textContent = ""; aqmChips.append(el("span", "chip", v !== v ? "–" : R.enc.aqm[v] != null ? R.enc.aqm[v] : v === -1 ? "host default" : fmt(v))); } }
+      const on = []; R.clients.forEach((c, ci) => { if (c.path[k].includes(i)) on.push(ci); });
+      const key = on.join(); if (key === lastKey) return; lastKey = key; users.textContent = "";
+      if (!on.length) users.append(el("span", "none", "None."));
+      for (const ci of on) { const c = R.clients[ci], b = el("button", "chip"); b.type = "button"; b.innerHTML = iconSvg(c.type); b.append(c.host); b.onclick = e => select("client", ci, e); users.append(b); }
+    };
+  }
+}
+
+/* ---------- drawing ---------- */
+function fit(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+  if (cv.width !== w * d || cv.height !== h * d) { cv.width = w * d; cv.height = h * d; }
+  const c = cv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+  return { c, w, h };
+}
+const xOf = (k, w) => R.T > 1 ? k / (R.T - 1) * w : 0;
+function tickStep() { const dur = (R.T - 1) * R.binMs / 1000; return [1, 2, 5, 10, 20, 30, 60, 120, 300].find(s => dur / s <= 12) || 600; }
+
+function drawPlot(cv, series, lo, hi, o) {
+  const { c, w, h } = fit(cv), top = 14, bot = o.ticks ? 15 : 1, ph = h - top - bot;
+  const yOf = v => top + ph - (v - lo) / (hi - lo || 1) * ph;
+  // faults: a red band over the time each one was in place. Where several overlap the bands add up, so the red deepens.
+  c.fillStyle = css.crit;
+  for (const f of R.faults) {
+    if (!f.on) continue;
+    const a = Math.max(f.k0, 0), b = Math.min(f.k1, R.T - 1); if (!(b > a)) continue;
+    c.globalAlpha = .17; c.fillRect(xOf(a, w), top, Math.max(1.5, xOf(b, w) - xOf(a, w)), ph);
+  }
+  c.globalAlpha = 1;
+  if (sel && sel.kind === "fault" && R.faults[sel.i] && R.faults[sel.i].on) {      // the selected fault: its band in a frame
+    const f = R.faults[sel.i], x0 = xOf(Math.max(f.k0, 0), w), x1 = xOf(Math.min(f.k1, R.T - 1), w);
+    c.strokeStyle = css.crit; c.lineWidth = 1.5; c.strokeRect(x0 + .75, top + .75, Math.max(1.5, x1 - x0 - 1.5), ph - 1.5);
+  }
+  // time grid
+  const step = tickStep(), per = step * 1000 / R.binMs;
+  c.lineWidth = 1; c.strokeStyle = css.grid; c.fillStyle = css.muted; c.font = "10px " + css.mono; c.textBaseline = "alphabetic";
+  for (let k = 0, s = 0; k <= R.T - 1; k += per, s += step) {
+    const x = Math.round(xOf(k, w)) + .5; c.beginPath(); c.moveTo(x, top); c.lineTo(x, top + ph); c.stroke();
+    if (o.ticks && x < w - 24) c.fillText(s + " s", x + 3, h - 3);
+  }
+  c.strokeStyle = css.hair; c.beginPath(); c.moveTo(0, top + ph + .5); c.lineTo(w, top + ph + .5); c.stroke();
+  // series
+  series.forEach((s, n) => {
+    const col = css[s.color] || typeColor(s.color);
+    c.strokeStyle = col; c.lineWidth = s.dash ? 1 : 1.5; c.lineJoin = "round"; c.setLineDash(s.dash ? [4, 3] : []);
+    c.beginPath(); let pen = false, runStart = 0; const fills = [];
+    for (let k = 0; k < R.T; k++) {
+      const v = s.d[k];
+      if (v !== v) { if (pen) fills.push([runStart, k - 1]); pen = false; continue; }
+      const x = xOf(k, w), y = yOf(v);
+      if (pen) c.lineTo(x, y); else { c.moveTo(x, y); runStart = k; pen = true; }
+    }
+    if (pen) fills.push([runStart, R.T - 1]);
+    c.stroke(); c.setLineDash([]);
+    if (n === 0 && !o.flat) { c.globalAlpha = .07; c.fillStyle = col;
+      for (const [a, b] of fills) { c.beginPath(); c.moveTo(xOf(a, w), yOf(lo < 0 ? 0 : lo)); for (let k = a; k <= b; k++) c.lineTo(xOf(k, w), yOf(s.d[k])); c.lineTo(xOf(b, w), yOf(lo < 0 ? 0 : lo)); c.fill(); }
+      c.globalAlpha = 1; }
+  });
+  // scale label
+  c.fillStyle = css.muted; c.textBaseline = "alphabetic"; c.fillText("max " + fmt(hi) + (o.unit ? " " + o.unit : ""), 1, top - 4);
+  // hover line, then the playhead with a dot on the first series
+  if (hoverT != null) { const x = Math.round(xOf(hoverT, w)) + .5; c.strokeStyle = css.muted; c.beginPath(); c.moveTo(x, top); c.lineTo(x, top + ph); c.stroke(); }
+  const x = xOf(t, w); c.strokeStyle = css.sel; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, top); c.lineTo(x, top + ph); c.stroke();
+  for (const s of o.flat ? series.filter(s => !s.dash) : [series[0]]) {      // a comparison: a dot on every thing's line, in its colour
+    const v = s.d[t]; if (v === v) { c.fillStyle = o.flat ? css[s.color] : css.sel; c.strokeStyle = css.panel; c.lineWidth = 2; c.beginPath(); c.arc(x, yOf(v), 3.5, 0, 7); c.fill(); c.stroke(); }
+  }
+}
+
+// traffic: sent Mbps over the run's 99th percentile (sets line width); use: sent Mbps over the link's own rate_mbps (sets colour)
+const trafficOf = (i, k) => i < 0 || R.fSend < 0 ? NaN : R.IF[R.fSend][i][k] / (R.dom[R.fSend] || 1);
+const useOf = (i, k) => i < 0 || !R.util ? NaN : R.util[i][k];
+const fillOf = (i, k) => { if (R.fill === undefined) buildFill(); return i < 0 || !R.fill ? NaN : R.fill[i][k]; };
+function highlightSet() {
+  if (!sel) return { set: new Set(), col: css.sel };
+  if (sel.kind === "fault") return { set: new Set(R.faults[sel.i].intfs), col: css.sel };      // a fault: the interfaces it touches
+  if (sel.kind === "node") return { set: new Set(R.net ? R.net.nodes[sel.i].out.map(o => o.ii) : []), col: css.sel };   // a node: its egress interfaces
+  return sel.kind === "client" ? { set: new Set(R.clients[sel.i].path[t]), col: css.sel } : { set: new Set([sel.i]), col: css.sel };
+}
+// The interfaces that carry a client's data at snapshot k, for the map.
+// Current runs trace each route from the host that sends the data, and the file's path is that route, complete, from
+// the sender's own interface to the last router's interface towards the receiver: it is used as it is.
+// Older runs traced from the client to its server. There the path is completed with the client's and the server's own
+// link, and for a client that receives, the other end of each link is taken. That assumes the way back uses the same
+// links, which those runs did not measure (and which is often not true where routers have equal-cost routes).
+function routeInto(set, ci, k) {
+  const N = R.net, pth = R.clients[ci].path[k], up = N.up[ci]; if (!pth.length) return;
+  if (R.pathData) { for (const ii of pth) set.add(ii); return; }
+  const add = (cs, sc) => { const x = up ? cs : sc, y = x >= 0 ? x : up ? sc : cs; if (y >= 0) set.add(y); };   // cs: the client-to-server interface of a link, sc: the other one
+  for (const ii of pth) add(ii, N.peer[ii]);
+  const mine = N.own.get(N.idx.get(R.clients[ci].host)), theirs = N.own.get(N.srv[ci]);
+  if (mine) add(mine[0], mine[1]);
+  if (theirs) add(theirs[1], theirs[0]);
+}
+function mapSet() {   // what a selection highlights on the map: a client's route, or the routes of all of a server's clients
+  if (sel && sel.kind === "client") { const set = new Set(); routeInto(set, sel.i, t); return { set, col: css.sel, route: true }; }
+  if (sel && sel.kind === "node" && R.net.served.has(sel.i)) { const set = new Set(); for (const ci of R.net.served.get(sel.i)) routeInto(set, ci, t); if (set.size) return { set, col: css.sel, route: true }; }
+  return highlightSet();
+}
+function drawNet(c, w, h) {
+  const N = R.net, hl = mapSet(), nodeSel = sel && sel.kind === "node" ? sel.i : -1; hits = []; segs = [];
+  // the things of a comparison are marked in their colours: a ring round a node, an outline round an interface's arrow, and a name tag
+  const cmpN = new Map(), cmpI = new Map();
+  if (cmp) for (const m of cmp) { if (m.kind === "intf") cmpI.set(m.i, m); else { const n = m.kind === "node" ? m.i : N.idx.get(R.clients[m.i].host); if (n != null) cmpN.set(n, m); } }
+  // one scale for both axes, then the viewer's zoom and pan
+  // node size: a share of the shorter router links, capped lower the more routers there are; zooming in lifts the cap
+  const size = (sc, z) => { const cap = Math.min(22, 22 * Math.sqrt(10 / Math.max(10, N.nr)) * z), r = Math.max(7, Math.min(cap, (N.L15 * sc || 80) * .3)); return [r, 16 + r * 2.2, Math.max(5.5, r * .68)]; };   // router radius, host stub length, host icon size
+  let M = 92, fit = 1;                       // margin: room for the hosts and their labels around the outer routers
+  for (let pass = 0; pass < 2; pass++) { fit = Math.min((w - 2 * M) / N.bw, (h - KEYH - TOPH - 2 * M) / N.bh); const [, hd, hr] = size(fit, 1); M = hd + hr * 1.6 + 14; }
+  const sc = fit * vz, [RR, , HR] = size(sc, vz), HD = size(fit, 1)[1] * vz;   // a host's line is map distance: it grows with the zoom like every other link
+  const SV = HR * 1.6, rad = p => !p.host ? RR + 1 : p.server ? SV * 1.05 + 1 : HR * 1.4 + 1;   // SV: half height of a server icon
+  const P = N.nodes.map(p => p.host ? null : { x: w / 2 + (p.x - N.bw / 2) * sc + vx, y: (h - KEYH + TOPH) / 2 + (p.y - N.bh / 2) * sc + vy });
+  N.nodes.forEach((p, i) => {                // a host sits on a stub off its router; a dragged one keeps its own distance, never inside the router
+    if (!p.host || p.router == null) return;
+    const d = Math.max(RR + rad(p) + 3, p.dw == null ? HD : p.dw * sc);
+    P[i] = { x: P[p.router].x + d * Math.cos(p.ang), y: P[p.router].y + d * Math.sin(p.ang) };
+  });
+  geo = { sc, P };
+  // One arrow per direction, carrying the egress interface of the node it leaves. Three ways to draw it:
+  //   mode 2, "One line per link": the two directions share one line from node to node. Each owns the half next to the
+  //           node it leaves and ends in an arrowhead at the middle, so the two heads meet tip to tip.
+  //   mode 0, two lines: each bows a little to its own left, so the pair never overlaps, and has its own bend.
+  //   mode 1, drawn alone: one arrow, node to node. A host link under "One-way host links"; and, with one line per link, a
+  //           link of a selected route, so that the route reads as one unbroken run of arrows.
+  const arcs = [], NS = 10;
+  const arc = (l, rev, mode) => {
+    const na = rev ? l.b : l.a, nb = rev ? l.a : l.b, ii = rev ? l.ib : l.ia, A = P[na], B = P[nb]; if (!A || !B) return;
+    const ra = rad(N.nodes[na]), rb = rad(N.nodes[nb]), dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1, ex = dx / len, ey = dy / len;
+    const tr = trafficOf(ii, t), live = tr === tr, use = useOf(ii, t), fill = fillOf(ii, t);
+    const wd = live ? 1.2 + 9.8 * Math.min(1, Math.max(0, use === use ? use : tr)) : 1.2;      // by utilisation: 1.2 px when idle, 11 px when the link is full
+    const half = mode === 2, shared = half || (mode === 1 && single);          // shared: the one line of the link, with the one bend
+    const bend = mode ? 0 : Math.max(10, Math.min(24, len * .16)), k = rev ? -len : len, bu = rev && !shared ? l.u2 : l.u, bv = rev && !shared ? l.v2 : l.v;
+    let cx = (A.x + B.x) / 2 + (bu * ex - bv * ey) * k - ey * bend, cy = (A.y + B.y) / 2 + (bu * ey + bv * ex) * k + ex * bend;
+    const la = Math.hypot(cx - A.x, cy - A.y) || 1, lb = Math.hypot(B.x - cx, B.y - cy) || 1, off = half ? rb : rb + 1.5;
+    let ux = (B.x - cx) / lb, uy = (B.y - cy) / lb, room = len - ra - rb;
+    const sx = A.x + (cx - A.x) / la * ra, sy = A.y + (cy - A.y) / la * ra;
+    let tx = B.x - ux * off, ty = B.y - uy * off;                                // tip sits just off the target node
+    if (half) {                                // keep the first half of the shared curve: same start, tip one pixel short of its middle
+      const mx = .25 * sx + .5 * cx + .25 * tx, my = .25 * sy + .5 * cy + .25 * ty, ql = Math.hypot(tx - sx, ty - sy) || 1;
+      ux = (tx - sx) / ql; uy = (ty - sy) / ql; cx = (sx + cx) / 2; cy = (sy + cy) / 2; tx = mx - ux; ty = my - uy;
+      room = Math.hypot(tx - sx, ty - sy);
+    }
+    const ah = live ? Math.max(0, Math.min(6 + wd * 1.2, room * .45)) : 0, aw = 2.8 + wd * .8;    // arrowhead length, half-width
+    const g = { ii, na, nb, half, live, tr, wd, z: !live ? -1 : (fill === fill ? fill : 0) + (use === use ? use * .01 : 0), col: !live ? css.idle : fill === fill ? rampQ(fill) : css.ink2, sx, sy, cx, cy, ex: tx - ux * ah, ey: ty - uy * ah, tx, ty, ux, uy, ah, aw };
+    arcs.push(g);
+    // hit-test polyline; s0 and ds place each piece along the line that a drag bends (for a half: the shared line, a to b)
+    const s0 = q => !half ? q / NS : rev ? 1 - q / NS / 2 : q / NS / 2, ds = !half ? 1 / NS : (rev ? -.5 : .5) / NS;
+    for (let q = 0, px = sx, py = sy; q < NS; q++) {
+      const s = (q + 1) / NS, x = (1 - s) * (1 - s) * sx + 2 * s * (1 - s) * cx + s * s * tx, y = (1 - s) * (1 - s) * sy + 2 * s * (1 - s) * cy + s * s * ty;
+      segs.push({ x0: px, y0: py, x1: x, y1: y, i: ii, l, rev: rev && !shared, both: shared, s0: s0(q), ds }); px = x; py = y;
+    }
+  };
+  for (const l of N.links) {
+    // "One-way host links": a host link shows its busier direction only, unless the other one is selected
+    const drop = quiet && l.host ? (l.busy ? l.ia : l.ib) : -2, both = drop === -2 || (drop >= 0 && hl.set.has(drop));
+    let mode = !both ? 1 : single ? 2 : 0, ab = both || !l.busy, ba = both || l.busy;
+    if (single && (hl.route || nodeSel >= 0)) {   // a route, or a selected node's way out, uses this link one way: that direction takes the whole line
+      const ha = l.ia >= 0 && hl.set.has(l.ia), hb = l.ib >= 0 && hl.set.has(l.ib);
+      if (ha !== hb) { mode = 1; ab = ha; ba = hb; }
+    }
+    if (ba) arc(l, true, mode);
+    if (ab) arc(l, false, mode);
+  }
+  arcs.sort((a, b) => a.z - b.z);                              // the fuller a link, the later it is drawn: busy lines end up on top
+  const shaft = g => { c.beginPath(); c.moveTo(g.sx, g.sy); c.quadraticCurveTo(g.cx, g.cy, g.ex, g.ey); c.stroke(); };
+  const head = g => { c.beginPath(); c.moveTo(g.tx, g.ty); c.lineTo(g.ex - g.uy * g.aw, g.ey + g.ux * g.aw); c.lineTo(g.ex + g.uy * g.aw, g.ey - g.ux * g.aw); c.closePath(); };
+  const arrow = g => { c.strokeStyle = c.fillStyle = g.col; c.lineWidth = g.wd; if (!g.live) c.setLineDash([3, 3]); shaft(g); c.setLineDash([]); if (g.ah > 2) { head(g); c.fill(); } };
+  // With something selected, everything that is not part of it goes pale: lines off the selection, and nodes that none
+  // of the selected lines touch.
+  const on = arcs.filter(g => g.ii >= 0 && hl.set.has(g.ii)), nodeOn = new Set(), PALE = .18;
+  for (const g of on) nodeOn.add(g.na).add(g.nb);
+  if (nodeSel >= 0) nodeOn.add(nodeSel);
+  if (sel && sel.kind === "client" && N.idx.has(R.clients[sel.i].host)) nodeOn.add(N.idx.get(R.clients[sel.i].host));
+  const dim = nodeOn.size > 0;
+  c.lineCap = "butt"; c.globalAlpha = dim ? PALE : 1;
+  for (const g of arcs) if (!dim || !hl.set.has(g.ii)) arrow(g);
+  c.globalAlpha = 1;
+  // the selection: its arrows on top at full strength, each inside a thin dark outline with a light gap, so its colour stays readable
+  c.lineJoin = c.lineCap = "round";
+  for (const [col, extra] of [[css.ink, 8], [css.panel, 4.5]]) for (const g of on) {
+    c.strokeStyle = col; c.lineWidth = g.wd + extra; shaft(g);
+    if (g.ah > 2) { head(g); c.lineWidth = extra; c.stroke(); }
+  }
+  c.lineCap = "butt";
+  for (const g of on) arrow(g);
+  for (const g of arcs) {
+    const m = cmpI.get(g.ii); if (!m) continue;
+    c.lineJoin = c.lineCap = "round";
+    for (const [col, extra] of [[css["k" + m.c], 10], [css.panel, 4.5]]) { c.strokeStyle = col; c.lineWidth = g.wd + extra; shaft(g); if (g.ah > 2) { head(g); c.lineWidth = extra; c.stroke(); } }
+    c.lineCap = "butt"; arrow(g);
+  }
+  // Faults in place at the playhead. A link that is down is a dotted red line; a link with loss, extra delay or a surge
+  // keeps its arrow, inside a red glow. A router that is down is drawn pale, in a dashed red ring. Each fault also gets
+  // a badge with the drawing of its kind and a word or two, put on top of the nodes further down.
+  // With something selected, a fault that is not on it goes pale like the rest of the map: only a fault on one of the
+  // selected lines or nodes (or the selected fault itself) keeps its full marks.
+  const fnow = [], downN = new Set();
+  R.faults.forEach((f, i) => {
+    if (!faultOn(f, t)) return;
+    const down = faultDown(f, t), mine = arcs.filter(g => f.iset.has(g.ii)); let bx = NaN, by = NaN;
+    const full = !dim || (sel && sel.kind === "fault" && sel.i === i) || mine.some(g => hl.set.has(g.ii)) || (f.b == null && nodeOn.has(f.nodes[0]));
+    for (const g of mine) {
+      c.strokeStyle = css.crit; c.lineCap = "round";
+      if (down) { c.lineWidth = 2.2; c.globalAlpha = (f.b == null ? .6 : 1) * (full ? 1 : .25); c.setLineDash([.5, 5.5]); c.beginPath(); c.moveTo(g.sx, g.sy); c.quadraticCurveTo(g.cx, g.cy, g.tx, g.ty); c.stroke(); c.setLineDash([]); }
+      else if (full) { c.globalAlpha = .3; c.lineWidth = g.wd + 10; shaft(g); c.globalAlpha = 1; c.lineCap = "butt"; arrow(g); }
+      else { c.globalAlpha = .07; c.lineWidth = g.wd + 10; shaft(g); }
+      c.globalAlpha = 1; c.lineCap = "butt";
+    }
+    if (f.b == null) { const n = f.nodes[0]; if (n != null && P[n]) { if (full) downN.add(n); bx = P[n].x + RR * .8; by = P[n].y - RR * .8; } }
+    else if (mine.length) { bx = by = 0; for (const g of mine) { bx += g.half ? g.tx : .25 * g.sx + .5 * g.cx + .25 * g.tx; by += g.half ? g.ty : .25 * g.sy + .5 * g.cy + .25 * g.ty; } bx /= mine.length; by /= mine.length; }
+    else if (f.nodes.length === 2 && P[f.nodes[0]] && P[f.nodes[1]]) { bx = (P[f.nodes[0]].x + P[f.nodes[1]].x) / 2; by = (P[f.nodes[0]].y + P[f.nodes[1]].y) / 2; }
+    if (bx !== bx) return;
+    for (const o of fnow) if (Math.abs(o.x - bx) < 16 && Math.abs(o.y - by) < 16) by += 23;      // two faults on one link: one badge under the other
+    fnow.push({ f, i, x: bx, y: by, full });
+  });
+  // While the run plays, light dots travel along every line that carries traffic, faster the more it carries.
+  if (playing && !STILL) {
+    c.lineCap = "round"; c.strokeStyle = css.panel; c.setLineDash([1.5, 11]); c.globalAlpha = .9;
+    for (const g of arcs) { if (!g.live || g.tr < .03 || (dim && !hl.set.has(g.ii))) continue; c.lineWidth = Math.max(1, g.wd * .5); c.lineDashOffset = -R.flow[g.ii]; shaft(g); }
+    c.setLineDash([]); c.lineDashOffset = 0; c.globalAlpha = 1; c.lineCap = "butt";
+  }
+  const fs = RR >= 18 ? 15 : RR >= 13 ? 13 : RR >= 10 ? 11.5 : 10.5;
+  c.font = `500 ${fs}px ` + css.mono; c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
+  const font = `500 ${fs}px ` + css.mono, th = fs + 5;
+  const tagW = str => { c.font = font; return c.measureText(str).width + 8; };
+  // Router ids and host names stay off the map until it is zoomed in (they fade in from 1.5x to 1.9x); pointing at a
+  // node gives its name at any zoom.
+  const nameA = Math.max(0, Math.min(1, (vz - 1.5) / .4));
+  const tag = (str, x, y) => {             // a name in its small bordered box, centred on x, y
+    const tw = tagW(str), was = c.globalAlpha; c.globalAlpha = nameA * was; rrect(c, x - tw / 2, y - th / 2, tw, th, 3); c.fillStyle = css.panel; c.fill(); c.lineWidth = 1; c.strokeStyle = css.node; c.stroke();
+    c.font = font; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = css.ink; c.fillText(str, x, y + .5); c.globalAlpha = was;
+  };
+  // Where each host's name goes: past its icon on the side away from the router, or beside the icon when that spot is
+  // taken by a node or another name. A name with no free spot is left out (pointing at the host still gives it), except a
+  // server's or the selected host's, which take the least crowded spot.
+  const hostOn = (p, i) => (p.client >= 0 && sel && sel.kind === "client" && sel.i === p.client) || nodeSel === i;
+  const occ = [], mine = new Map(), labAt = new Map();
+  N.nodes.forEach((p, i) => {
+    const q = P[i]; if (!q) return;
+    if (p.host) { const e = p.server ? SV * 1.1 : HR * 1.4, o = { x: q.x, y: q.y, w: e, h: e }; occ.push(o); mine.set(i, o); }
+    else { const tw = tagW(p.id); occ.push({ x: q.x, y: q.y, w: RR, h: RR }, { x: q.x + RR * .42 + tw / 2, y: q.y - RR * .42 - th / 2, w: tw / 2, h: th / 2 }); }
+  });
+  const rank = i => hostOn(N.nodes[i], i) ? 0 : N.nodes[i].server ? 1 : 2;
+  for (const i of N.nodes.map((p, i) => i).filter(i => N.nodes[i].host && P[i]).sort((a, b) => rank(a) - rank(b))) {
+    const p = N.nodes[i], q = P[i], must = rank(i) < 2; if (!nameA) break; if (cmpN.has(i)) continue;   // a compared host has its coloured tag
+    const ext = p.server ? SV * 1.1 : HR * 1.4, tw = tagW(p.id), gap = rank(i) === 0 ? 9 : 4; let best = null, bk = 1e9;
+    for (const da of [0, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+      const ca = Math.cos(p.ang + da), sa = Math.sin(p.ang + da), off = ext + gap + Math.abs(ca) * tw / 2 + Math.abs(sa) * th / 2, x = q.x + ca * off, y = q.y + sa * off;
+      let k = 0; for (const o of occ) if (o !== mine.get(i) && Math.abs(o.x - x) < o.w + tw / 2 && Math.abs(o.y - y) < o.h + th / 2) k++;
+      if (k < bk) { bk = k; best = { x, y, w: tw / 2, h: th / 2 }; }
+      if (!k) break;
+    }
+    if (bk && !must) continue;
+    labAt.set(i, best); occ.push(best);
+  }
+  N.nodes.forEach((p, i) => {
+    const q = P[i]; if (!q) return;
+    c.globalAlpha = (dim && !nodeOn.has(i) ? .3 : 1) * (downN.has(i) ? .4 : 1);     // a router that is down is pale
+    if (p.host) {
+      const cl = p.client >= 0 ? R.clients[p.client] : null, on = hostOn(p, i), ext = p.server ? SV * 1.1 : HR * 1.4;
+      const km = cmpN.get(i); if (on || km) { c.strokeStyle = km ? css["k" + km.c] : css.ink; c.lineWidth = km ? 3 : 1.75; c.beginPath(); c.arc(q.x, q.y, ext + 6, 0, 7); c.stroke(); }
+      if (p.server) drawServer(c, q.x, q.y, SV); else drawPc(c, cl ? cl.type : null, q.x, q.y, HR);
+      if (labAt.has(i)) tag(p.id, labAt.get(i).x, labAt.get(i).y);
+      hits.push({ x: q.x, y: q.y, r: ext + 2, kind: cl ? "client" : "host", i: p.client, id: p.id, n: i });
+    } else {
+      const km = cmpN.get(i); if (nodeSel === i || km) { c.strokeStyle = km ? css["k" + km.c] : css.ink; c.lineWidth = km ? 3 : 1.75; c.beginPath(); c.arc(q.x, q.y, RR + 5, 0, 7); c.stroke(); }
+      drawRouter(c, q.x, q.y, RR);
+      // id on a small tag whose corner sits on the router's upper right, so a small router is not hidden under it
+      if (nameA && !km) tag(p.id, q.x + RR * .42 + tagW(p.id) / 2, q.y - RR * .42 - th / 2);
+      hits.push({ x: q.x, y: q.y, r: RR, kind: "router", id: p.id, n: i });
+    }
+  });
+  c.globalAlpha = 1;
+  for (const b of fnow) {                      // the badges of the faults in place: the kind's drawing in a red circle, and a word or two beside it
+    const n = b.f.b == null ? b.f.nodes[0] : -1, txt = faultTag(b.f, t), R0 = 10;
+    c.globalAlpha = b.full ? 1 : .3;
+    if (n >= 0 && P[n]) { c.strokeStyle = css.crit; c.lineWidth = 2; c.setLineDash([4, 4]); c.beginPath(); c.arc(P[n].x, P[n].y, RR + 5, 0, 7); c.stroke(); c.setLineDash([]); }
+    c.font = font; const tw = c.measureText(txt).width;
+    rrect(c, b.x, b.y - th / 2, R0 + 6 + tw + 6, th, 3); c.fillStyle = css.panel; c.fill(); c.lineWidth = 1; c.strokeStyle = css.crit; c.stroke();
+    c.fillStyle = css.crit; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(txt, b.x + R0 + 5, b.y + .5);
+    c.beginPath(); c.arc(b.x, b.y, R0, 0, 7); c.fillStyle = css.panel; c.fill(); c.lineWidth = 1.5; c.strokeStyle = css.crit; c.stroke();
+    c.save(); c.translate(b.x - 6.5, b.y - 6.5); c.scale(13 / 16, 13 / 16); c.lineWidth = 1.9; c.lineCap = c.lineJoin = "round"; c.stroke(faultPath(b.f.kind)); c.restore();
+    hits.push({ x: b.x, y: b.y, r: R0 + 1, kind: "fault", i: b.i, id: b.f.name });
+  }
+  c.globalAlpha = 1;
+  if (cmp) {                                   // the name of each compared thing, on a tag in its colour, at any zoom
+    const ctag = (str, x, y, col) => { c.font = font; const tw = c.measureText(str).width + 10; rrect(c, x - tw / 2, y - th / 2, tw, th, 3); c.fillStyle = col; c.fill(); c.lineWidth = 1.5; c.strokeStyle = css.panel; c.stroke();
+      c.fillStyle = css.panel; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(str, x, y + .5); };
+    for (const [n, m] of cmpN) { const q = P[n]; if (q) ctag(N.nodes[n].id, q.x, q.y - rad(N.nodes[n]) - th / 2 - 8, css["k" + m.c]); }
+    for (const g of arcs) { const m = cmpI.get(g.ii); if (!m) continue; const off = th / 2 + g.wd / 2 + 8; ctag(R.intfNames[g.ii], .25 * g.sx + .5 * g.cx + .25 * g.tx + g.uy * off, .25 * g.sy + .5 * g.cy + .25 * g.ty - g.ux * off, css["k" + m.c]); }
+  }
+  c.textAlign = "left";
+  if (ping && !STILL) {
+    const s = ping.s, g = s.kind === "intf" ? arcs.find(g => g.ii === s.i) : null;
+    const n = s.kind === "node" ? s.i : N.idx.get(s.kind === "client" ? R.clients[s.i].host : nodeOf(R.intfNames[s.i])), q = n != null ? P[n] : null;
+    if (g) pingAt(c, .25 * g.sx + .5 * g.cx + .25 * g.tx, .25 * g.sy + .5 * g.cy + .25 * g.ty, g.wd / 2 + 2);   // an interface: the middle of its arrow
+    else if (q) pingAt(c, q.x, q.y, rad(N.nodes[n]) + 3); else ping = null;
+  } else ping = null;
+}
+function drawTri(c, w, h) {
+  const hl = highlightSet(); hits = []; segs = [];
+  // The wheel zooms and a drag pans, as on the network map: positions spread out, marks and text keep their size.
+  const cx = w / 2, cy = (h - KEYH + TOPH) / 2, X = x => cx + (x - cx) * vz + vx, Y = y => cy + (y - cy) * vz + vy;
+  const nC = R.clients.length, top = 30, bot = 12 + KEYH, xs = [w * .14, w * .42, w * .8].map(X);
+  const yC = i => Y(top + (nC > 1 ? i / (nC - 1) : .5) * (h - top - bot)), nI = R.triIdx.length, yI = i => Y(top + (nI > 1 ? R.triRank[i] / (nI - 1) : .5) * (h - top - bot));
+  c.font = "600 11px " + css.label; c.fillStyle = css.muted; c.textAlign = "center"; c.textBaseline = "alphabetic";
+  ["APP", "TRANSPORT", "INTERFACE"].forEach((s, n) => c.fillText(s, xs[n], 16));
+  // edges: faint for everyone, bold for the selection
+  const selC = sel && sel.kind === "client" ? sel.i : -1;
+  for (let pass = 0; pass < 2; pass++) R.clients.forEach((cl, i) => {
+    const p = cl.path[t], strong = i === selC || !!(sel && sel.kind === "intf" && p.includes(sel.i));
+    if ((pass === 1) !== strong) return;
+    c.strokeStyle = strong ? css.sel : css.muted; c.globalAlpha = strong ? .9 : .28; c.lineWidth = strong ? 1.75 : 1;
+    c.beginPath(); c.moveTo(xs[0], yC(i)); c.lineTo(xs[1], yC(i));
+    for (const ii of p) { c.moveTo(xs[1], yC(i)); c.lineTo(xs[2], yI(ii)); }
+    c.stroke();
+  });
+  c.globalAlpha = 1; c.font = "10px " + css.mono; c.textBaseline = "middle";
+  const labC = (h - top - bot) * vz / Math.max(1, nC - 1) >= 11, labI = (h - top - bot) * vz / Math.max(1, nI - 1) >= 11;
+  R.clients.forEach((cl, i) => {
+    const y = yC(i), on = i === selC, km = cmp ? cmp.find(m => m.kind === "client" && m.i === i) : null;
+    for (const x of [xs[0], xs[1]]) {
+      if (on || km) { c.strokeStyle = km ? css["k" + km.c] : css.ink; c.lineWidth = km ? 3 : 1.5; c.beginPath(); c.arc(x, y, 9, 0, 7); c.stroke(); }
+      glyph(c, cl.type, x, y, labC ? 4.5 : 3.5); hits.push({ x, y, r: 8, kind: "client", i, id: cl.host });
+    }
+    if (labC || on || km) { c.fillStyle = css.ink2; c.textAlign = "right"; c.fillText(cl.host, xs[0] - 12, y); }
+  });
+  const act = new Set(); for (const cl of R.clients) for (const ii of cl.path[t]) act.add(ii);
+  const fI = new Set(); for (const f of R.faults) if (faultOn(f, t)) for (const ii of f.intfs) fI.add(ii);
+  R.triIdx.forEach(i => {
+    const nm = R.intfNames[i], y = yI(i), v = fillOf(i, t), on = hl.set.has(i), r = labI ? 4.5 : 3.5;
+    const km = cmp ? cmp.find(m => m.kind === "intf" && m.i === i) : null;
+    if (on || km) { c.strokeStyle = km ? css["k" + km.c] : css.ink; c.lineWidth = km ? 3 : 1.5; c.beginPath(); c.arc(xs[2], y, r + 4.5, 0, 7); c.stroke(); }
+    c.beginPath(); c.arc(xs[2], y, r, 0, 7);
+    if (v !== v || !act.has(i)) { c.fillStyle = css.panel; c.fill(); c.strokeStyle = css.hair; c.lineWidth = 1; c.stroke(); }
+    else { c.fillStyle = rampQ(v); c.fill(); }
+    if (labI || km || (sel && sel.kind === "intf" && sel.i === i)) { c.fillStyle = css.ink2; c.textAlign = "left"; c.fillText(nm, xs[2] + 11, y); }
+    if (fI.has(i)) { c.fillStyle = css.crit; c.globalAlpha = hl.set.size && !on ? .25 : 1; c.beginPath(); c.moveTo(xs[2] - 14, y - 5.5); c.lineTo(xs[2] - 8.5, y + 4); c.lineTo(xs[2] - 19.5, y + 4); c.closePath(); c.fill(); c.globalAlpha = 1; }   // an interface under a fault; pale when something else is selected
+    hits.push({ x: xs[2], y, r: 7, kind: "intf", i, id: nm });
+  });
+  c.textAlign = "left";
+  if (ping && !STILL) {
+    const s = ping.s;
+    if (s.kind === "client") pingAt(c, xs[0], yC(s.i), 8); else if (s.kind === "intf" && R.triRank[s.i] >= 0) pingAt(c, xs[2], yI(s.i), 7); else ping = null;
+  } else ping = null;
+}
+
+function render() {
+  queued = false; if (!R) return;
+  readCss();
+  const m = fit($("map")), now = performance.now(), dt = playing && !STILL ? Math.min(.1, (now - lastDraw) / 1000) : 0; lastDraw = now;
+  if (dt) for (let i = 0; i < R.NI; i++) { const tr = trafficOf(i, t); if (tr === tr) R.flow[i] = (R.flow[i] + dt * (10 + 50 * Math.min(1, Math.max(0, tr)))) % 1250; }   // px along the line; 1250 = 100 dot spacings
+  if (view === "net" && R.net) drawNet(m.c, m.w, m.h); else drawTri(m.c, m.w, m.h);
+  if (R.fill === undefined) buildFill();
+  $("k-use").textContent = R.fill ? (R.fillApprox ? "100% (est. from bytes)" : "100%") : "not in this file";
+  $("k-traffic").textContent = R.util ? "100%" : "not in this file";
+  const k = hoverT != null ? hoverT : t;
+  for (const ch of charts) { drawPlot(ch.cv, ch.series, ch.min, ch.max, { flat: ch.flat }); ch.upd(k); }
+  if (dyn) dyn(t);
+  for (const l of liveRows) l.upd(t);
+  // rows ordered by a value at the playhead follow it: at once when scrubbing, about once a second while playing, and
+  // never while the pointer is on the list, so that a row does not move away from under it
+  if (ranks.length && sortBy[listTab] === "now" && rankedT !== t && now - rankAt >= (playing ? 800 : 0) && !$("list").matches(":hover")) rankList(true);
+  let tmax = 0; for (const v of R.total) if (v > tmax) tmax = v;
+  drawPlot($("tl"), [{ d: R.total, color: "ink" }], 0, tmax || 1, { ticks: true, unit: "Mbps · total throughput, router interfaces" });
+  const sec = k * R.binMs / 1000;
+  // the time sits in a slot as wide as the run's longest time, so the island keeps one width whatever the playhead or the pointer is on
+  const tot = ((R.T - 1) * R.binMs / 1000).toFixed(1);
+  $("clock").innerHTML = `t = <span style="min-width:${tot.length}ch">${sec.toFixed(1)}</span> s <small>/ ${tot}</small>`;
+  $("clock").title = new Date(R.ts[k]).toISOString().slice(11, 23) + " UTC";
+  // the faults in place at the playhead, named in the map's corner; rebuilt only when the set changes
+  const fb = $("faultnow"), act = []; R.faults.forEach((f, i) => { if (faultOn(f, t)) act.push(i); });
+  const fkey = R.ts[0] + "|" + act.join();
+  if (fb.dataset.k !== fkey) {
+    fb.dataset.k = fkey; fb.textContent = ""; fb.hidden = !act.length;
+    if (act.length > 3) {                      // many at once: one line with how many, which opens the Faults tab
+      const b = el("button", "fnow"); b.type = "button"; b.innerHTML = [...new Set(act.map(i => R.faults[i].kind))].map(faultSvg).join(""); b.append(act.length + " active faults");
+      b.title = act.map(i => R.faults[i].name + " " + R.faults[i].where).join("\n"); b.onclick = () => { $("find").value = ""; listTab = "f"; buildList(); invalidate(); }; fb.append(b);
+    } else for (const i of act) { const f = R.faults[i], b = el("button", "fnow"); b.type = "button"; b.innerHTML = faultSvg(f.kind); b.append(f.name, el("i", "", f.where)); b.title = faultBrief(f); b.onclick = () => select("fault", i); fb.append(b); }
+  }
+  $("play").innerHTML = playing ? `<svg viewBox="0 0 12 12"><path d="M2 1h3v10H2zM7 1h3v10H7z"/></svg>` : `<svg viewBox="0 0 12 12"><path d="M2.5 1 11 6 2.5 11z"/></svg>`;
+  $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
+}
+let queued = false;
+function invalidate() { if (!queued) { queued = true; requestAnimationFrame(render); } }
+function tick(now) {
+  if (!playing) return;
+  tf += (now - lastFrame) / R.binMs * +$("speed").value; lastFrame = now;
+  if (tf >= R.T - 1) { tf = R.T - 1; playing = false; }
+  t = Math.floor(tf); invalidate();
+  if (playing) requestAnimationFrame(tick);
+}
+function setT(k) { t = Math.max(0, Math.min(R.T - 1, Math.round(k))); tf = t; invalidate(); }
+function togglePlay() {
+  playing = !playing;
+  if (playing) { if (t >= R.T - 1) setT(0); lastFrame = performance.now(); requestAnimationFrame(tick); }
+  invalidate();
+}
+
+/* ---------- interaction ---------- */
+function wirePlot(cv) {
+  const at = e => { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(R.T - 1, Math.round((e.clientX - r.left) / r.width * (R.T - 1)))); };
+  cv.addEventListener("pointermove", e => { hoverT = at(e); if (e.buttons & 1) setT(hoverT); invalidate(); });
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); setT(at(e)); });
+  cv.addEventListener("pointerleave", () => { hoverT = null; invalidate(); });
+}
+function pick(e) {
+  const r = $("map").getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let best = null, bd = 1e9;
+  for (const hp of hits) { const d = Math.hypot(hp.x - x, hp.y - y); if (d < hp.r + 3 && d < bd) { bd = d; best = hp; } }
+  if (best) return { ...best, mx: x, my: y };
+  bd = 9;
+  for (const s of segs) {
+    const vx = s.x1 - s.x0, vy = s.y1 - s.y0, q = Math.max(0, Math.min(1, ((x - s.x0) * vx + (y - s.y0) * vy) / (vx * vx + vy * vy || 1)));
+    const d = Math.hypot(s.x0 + q * vx - x, s.y0 + q * vy - y);
+    if (d < bd) { bd = d; best = { kind: s.i >= 0 ? "intf" : "link", i: s.i, id: s.i >= 0 ? R.intfNames[s.i] : "", l: s.l, rev: s.rev, both: s.both, s: s.s0 + q * s.ds }; }
+  }
+  return best ? { ...best, mx: x, my: y } : null;
+}
+// What pointing at something says: its name and what it is, then one line with the number or two that matter at the
+// playhead. The rest is in the Metrics panel, a click away.
+function tipText(p) {
+  const pct = v => v === v ? Math.round(v * 100) + "%" : "–";
+  if (p.kind === "fault") { const f = R.faults[p.i]; return f.name + "  " + f.where + "\n" + faultBrief(f); }
+  if (p.kind === "intf") { const q = fillOf(p.i, t); return p.id + (R.dir[p.i] ? "  " + R.dir[p.i] : "") + "\n" + [R.util ? "utilisation " + pct(R.util[p.i][t]) : "", q === q ? "queue " + pct(q) : ""].filter(Boolean).join("   "); }
+  if (p.kind === "client") {
+    const c = R.clients[p.i], f = Math.max(0, c.appF.indexOf(PRIMARY[c.type]));
+    return c.host + "  " + (TYPE_HEAD[c.type] || c.type) + " client" + (c.abr ? ", " + c.abr : "") + (c.appF[f] && c.app[f] ? "\n" + c.appF[f] + " " + fmt(c.app[f][t]) : "");
+  }
+  if (p.kind === "router") return "Router " + p.id;
+  const role = /^\s*(\w+)\s+server/i.exec(R.roles[p.id] || "");
+  return p.id + "  " + (role ? (/^any$/i.test(role[1]) ? "" : role[1] + " ") + "server" : "host");
+}
+// A press on the map grabs what is under it: a node moves (its links follow), a line bends (with two lines per link, only the one grabbed), the background pans. A press without movement is a click.
+let drag = null, panned = false;
+$("map").addEventListener("pointermove", e => {
+  const tip = $("tip");
+  if (drag && panned) { tip.hidden = true; return; }
+  const p = pick(e), grab = p && view === "net" && (p.n != null || p.l);
+  $("map").style.cursor = !p ? "default" : p.kind !== "link" ? "pointer" : grab ? "grab" : "default";
+  if (!p || p.kind === "link") { tip.hidden = true; return; }
+  tip.textContent = tipText(p); tip.hidden = false;
+  const box = $("mapbox").getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.max(4, Math.min(box.width - tw - 4, p.mx + 14)) + "px"; tip.style.top = Math.max(4, Math.min(box.height - th - 4, p.my + 14)) + "px";
+});
+$("map").addEventListener("pointerleave", () => { $("tip").hidden = true; });
+$("map").addEventListener("pointerdown", e => {
+  if (e.button !== 0 || (view === "net" && R.net && !geo)) return;
+  panAnim++;
+  const p = pick(e);                         // in the tripartite view nothing can be moved: every drag pans
+  drag = { x: e.clientX, y: e.clientY, n: p && p.n != null ? p.n : -1, l: p && p.l || null, rev: !!(p && p.rev), both: !!(p && p.both), s: p && p.l ? Math.max(.25, Math.min(.75, p.s)) : .5 };
+  panned = false; try { $("map").setPointerCapture(e.pointerId); } catch (err) { /* the drag still works while the pointer stays over the page */ }
+});
+function endDrag() {
+  if (!drag) return;
+  if (panned && (drag.n >= 0 || drag.l)) { saveLayout(); $("relayout").hidden = false; }
+  drag = null; $("map").style.cursor = "default";
+}
+addEventListener("pointerup", endDrag); addEventListener("pointercancel", endDrag);
+addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (!(e.buttons & 1)) { endDrag(); return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!panned && Math.hypot(dx, dy) < 4) return;
+  panned = true; drag.x = e.clientX; drag.y = e.clientY; $("map").style.cursor = "grabbing";
+  const N = R.net, p = drag.n >= 0 ? N.nodes[drag.n] : null, l = drag.l;
+  if (p && !p.host) { p.x += dx / geo.sc; p.y += dy / geo.sc; N.moved = true; }
+  else if (p) {                                // a host: its new place, as angle and distance from its router
+    const q = geo.P[drag.n], r = geo.P[p.router]; q.x += dx; q.y += dy;
+    p.ang = Math.atan2(q.y - r.y, q.x - r.x); p.dw = Math.hypot(q.x - r.x, q.y - r.y) / geo.sc; N.moved = true;
+  } else if (l) {                              // one line of a link: move its control point so the grabbed spot follows the pointer
+    const A = geo.P[l.a], B = geo.P[l.b], ex = B.x - A.x, ey = B.y - A.y, L2 = ex * ex + ey * ey || 1, k = 1 / (2 * drag.s * (1 - drag.s));
+    const U = drag.rev ? "u2" : "u", V = drag.rev ? "v2" : "v";
+    l[U] += k * (dx * ex + dy * ey) / L2; l[V] += k * (dy * ex - dx * ey) / L2;
+    const m = Math.hypot(l[U], l[V]); if (m > 1.5) { l[U] *= 1.5 / m; l[V] *= 1.5 / m; }
+    if (drag.both) { l.u2 = l.u; l.v2 = l.v; }      // the shared line of "One line per link": both directions take its bend
+    N.moved = true;
+  } else { vx += dx; vy += dy; }
+  invalidate();
+});
+$("map").addEventListener("wheel", e => {
+  e.preventDefault(); panAnim++;
+  const r = $("map").getBoundingClientRect(), mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - (r.height - KEYH + TOPH) / 2;
+  const nz = Math.max(1, Math.min(10, vz * Math.exp(-e.deltaY * .0015))), q = nz / vz;
+  vx = mx - (mx - vx) * q; vy = my - (my - vy) * q; vz = nz;
+  if (vz === 1) { vx = 0; vy = 0; }
+  invalidate();
+}, { passive: false });
+$("map").addEventListener("dblclick", () => { vz = 1; vx = 0; vy = 0; invalidate(); });
+$("map").addEventListener("click", e => { if (panned) { panned = false; return; } const p = pick(e); if (!p) { if (sel) select(null); return; } if (p.kind === "fault") select("fault", p.i, null, true); else if (p.kind === "client" || p.kind === "intf") select(p.kind, p.i, e, true); else if (p.n != null) select("node", p.n, e, true); });
+
+$("relayout").onclick = resetLayout;
+$("single-sel").onchange = e => { single = e.target.value === "1"; try { localStorage.setItem("dtnet-viewer-single", single ? "1" : "0"); } catch (err) { /* not remembered */ } invalidate(); };
+$("quiet").onclick = () => { quiet = !quiet; try { localStorage.setItem("dtnet-viewer-quiet2", quiet ? "1" : "0"); } catch (e) { /* not remembered */ } $("quiet").setAttribute("aria-checked", quiet); invalidate(); };
+$("lay-sel").onchange = e => {
+  if (e.target.value === layMode || !R || !R.net) return;
+  layMode = e.target.value; try { localStorage.setItem("dtnet-viewer-layout-mode", layMode); } catch (e) { /* not remembered */ }
+  R.net = buildNet(R, R.pairs, R.pos); loadLayout(); vz = 1; vx = 0; vy = 0; geo = null; setView(view);
+};
+for (const b of $("demos").querySelectorAll("button")) b.onclick = () => loadDemo(+b.dataset.n, R.demo && R.demoHeavy);
+for (const b of $("loads").querySelectorAll("button")) b.onclick = () => loadDemo(R.demo ? R.demoN : 10, !!+b.dataset.h);
+addEventListener("pointerdown", e => { for (const id of ["exmenu", "recmenu"]) { const m = $(id); if (m.open && !m.contains(e.target)) m.open = false; } });
+$("view-sel").onchange = e => { vz = 1; vx = 0; vy = 0; setView(e.target.value); };
+$("tab-c").onclick = () => { listTab = "c"; buildList(); invalidate(); };
+$("tab-i").onclick = () => { listTab = "i"; buildList(); invalidate(); };
+$("tab-f").onclick = () => { listTab = "f"; buildList(); invalidate(); };
+$("play").onclick = togglePlay;
+$("open").onclick = () => $("file").click();
+$("file").onchange = e => { if (e.target.files.length) loadFiles([...e.target.files]); e.target.value = ""; };
+wirePlot($("tl"));
+addEventListener("keydown", e => {
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); togglePlay(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); setT(t + (e.shiftKey ? 10 : 1)); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); setT(t - (e.shiftKey ? 10 : 1)); }
+  else if (e.key === "Escape") { if ($("exmenu").open) $("exmenu").open = false; else if (cmp) stopCmp(); else if (sel) select(null); }
+  else if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $("find").focus(); $("find").select(); }
+});
+// the lists' tools
+$("find").addEventListener("input", () => { findAct = 0; buildList(); invalidate(); });
+$("find").addEventListener("keydown", e => {
+  const f = $("find");
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && found.length) { e.preventDefault(); setAct((findAct + (e.key === "ArrowDown" ? 1 : found.length - 1)) % found.length); }
+  else if (e.key === "Enter" && found[findAct]) { e.preventDefault(); select(found[findAct].it.kind, found[findAct].it.i, e); }
+  else if (e.key === "Escape") { if (f.value) clearFind(); else f.blur(); }
+});
+$("find-x").onclick = () => { clearFind(); $("find").focus(); };
+$("sort-sel").onchange = e => { sortBy[listTab] = e.target.value; sortUp[listTab] = e.target.value === "name"; saveSort(); buildList(); invalidate(); };   // names A to Z, numbers highest first
+$("sort-dir").onclick = () => { sortUp[listTab] = !sortUp[listTab]; saveSort(); syncDir(); rankList(true); };
+$("list").addEventListener("pointerleave", () => invalidate());   // an order that follows the playhead waits while the pointer is on the list
+$("cmp-btn").onclick = () => cmp ? stopCmp() : startCmp(sel ? [sel] : []);
+{ // The island's timeline: pointing at a red band names the faults in place there. A click on a band opens its fault;
+  // where several overlap, the list stays up to pick one from.
+  const tl = $("tl"), pop = $("tlpop"), foot = tl.closest("footer"); let pinned = false, overPop = false, downX = 0;
+  const kAt = e => { const r = tl.getBoundingClientRect(); return Math.max(0, Math.min(R.T - 1, (e.clientX - r.left) / r.width * (R.T - 1))); };
+  const at = k => { const a = []; R.faults.forEach((f, i) => { if (faultOn(f, k)) a.push(i); }); return a; };
+  const hide = () => { pop.hidden = true; pop.dataset.k = ""; pinned = false; tl.style.cursor = ""; };
+  const show = (list, x) => {
+    const key = list.join();
+    if (pop.dataset.k !== key) {
+      pop.dataset.k = key; pop.textContent = "";
+      if (list.length > 1) pop.append(el("div", "lab", list.length + " faults at this time"));
+      for (const i of list) {
+        const f = R.faults[i], b = el("button", "tlf"), nm = el("span"); b.type = "button"; b.innerHTML = faultSvg(f.kind); nm.append(f.name, el("i", "", f.b == null ? f.a : f.where));
+        b.append(nm, el("span", "tm", secOf(f.k0).slice(0, -2) + " to " + (f.k1 < Infinity ? secOf(f.k1) : "the end"))); b.title = faultBrief(f); b.onclick = () => { hide(); select("fault", i); }; pop.append(b);
+      }
+    }
+    pop.hidden = false; const w = pop.offsetWidth, fr = foot.getBoundingClientRect(); pop.style.left = Math.max(0, Math.min(fr.width - w, x - fr.left - w / 2)) + "px";
+  };
+  tl.addEventListener("pointermove", e => { if (pinned) return; const list = at(kAt(e)); tl.style.cursor = list.length ? "pointer" : ""; if (list.length) show(list, e.clientX); else hide(); });
+  tl.addEventListener("pointerleave", () => setTimeout(() => { if (!pinned && !overPop) hide(); }, 150));
+  pop.addEventListener("pointerenter", () => { overPop = true; }); pop.addEventListener("pointerleave", () => { overPop = false; if (!pinned) hide(); });
+  tl.addEventListener("pointerdown", e => { downX = e.clientX; });
+  tl.addEventListener("click", e => {
+    if (Math.abs(e.clientX - downX) > 4) return;                       // a drag along the timeline only moves the playhead
+    const list = at(kAt(e)); pinned = false;
+    if (list.length === 1) { hide(); select("fault", list[0]); } else if (list.length > 1) { show(list, e.clientX); pinned = true; } else hide();
+  });
+  addEventListener("pointerdown", e => { if (pinned && e.target !== tl && !pop.contains(e.target)) hide(); });
+}
+let dragDepth = 0;
+addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; document.body.classList.add("drag"); });
+addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("drag"); } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; document.body.classList.remove("drag"); if (e.dataTransfer.files.length) loadFiles([...e.dataTransfer.files]); });
+new ResizeObserver(invalidate).observe(document.body);
+{ // The legend card: closed until its button is pressed, and it stays the way the viewer left it (remembered in this browser).
+  const b = $("legend-btn"), card = $("keybar"); let open = false;
+  try { open = localStorage.getItem("dtnet-viewer-legend") === "1"; } catch (e) { /* no storage: closed */ }
+  const set = v => { open = v; card.hidden = !v; b.setAttribute("aria-expanded", v); };
+  b.onclick = () => { set(!open); try { localStorage.setItem("dtnet-viewer-legend", open ? "1" : "0"); } catch (e) { /* not remembered */ } };
+  set(open);
+}
+{ // While the timeline sits on the map as an island, the map keeps the strip under it free, so that the first view
+  // hides nothing behind it.
+  const isle = document.querySelector("footer");
+  const measure = () => {
+    const on = getComputedStyle(isle).position === "absolute", k = on ? 24 + isle.offsetHeight : 8;
+    if (k !== KEYH) { KEYH = k; invalidate(); }
+  };
+  new ResizeObserver(measure).observe(isle); addEventListener("resize", measure); measure();
+}
+{ // The side panels: drag the inner edge of one to make it wider or narrower (arrow keys work on the focused edge,
+  // a double-click puts the default back). The widths are remembered in this browser.
+  const DEF = { lw: 236, rw: 372 }, LIM = { lw: [170, 560], rw: [260, 760] }, cur = { ...DEF }, root = document.documentElement;
+  const apply = (k, v) => {
+    const room = document.querySelector("main").clientWidth - cur[k === "lw" ? "rw" : "lw"] - 320;      // the map keeps at least 320 px
+    cur[k] = Math.round(Math.max(LIM[k][0], Math.min(LIM[k][1], room, v)));
+    root.style.setProperty("--" + k, cur[k] + "px"); invalidate();
+  };
+  const save = () => { try { localStorage.setItem("dtnet-viewer-panels", JSON.stringify(cur)); } catch (e) { /* not remembered */ } };
+  try { const o = JSON.parse(localStorage.getItem("dtnet-viewer-panels") || "null"); if (o) for (const k of ["lw", "rw"]) if (o[k] > 0 && o[k] !== DEF[k]) apply(k, +o[k]); } catch (e) { /* the defaults */ }
+  for (const [id, k, sign] of [["grip-l", "lw", -1], ["grip-r", "rw", 1]]) {   // lw: the lists, now on the right; rw: the metrics, now on the left
+    const g = $(id); let x0 = 0, w0 = 0;
+    g.addEventListener("pointerdown", e => { g.setPointerCapture(e.pointerId); x0 = e.clientX; w0 = cur[k]; g.classList.add("on"); document.body.classList.add("sizing"); e.preventDefault(); });
+    g.addEventListener("pointermove", e => { if (g.classList.contains("on")) apply(k, w0 + sign * (e.clientX - x0)); });
+    const end = () => { if (g.classList.contains("on")) { g.classList.remove("on"); document.body.classList.remove("sizing"); save(); } };
+    g.addEventListener("pointerup", end); g.addEventListener("pointercancel", end);
+    g.addEventListener("dblclick", () => { apply(k, DEF[k]); save(); });
+    g.addEventListener("keydown", e => { const d = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0; if (d) { e.preventDefault(); e.stopPropagation(); apply(k, cur[k] + sign * d); save(); } });
+  }
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(invalidate);
+
+/* ---------- recorded runs next to the page ---------- */
+// runs/index.json lists them: [{id, title, sub, file, run?, group?}]. A file is a run's _viewer.json from export_run.py,
+// plain or gzipped, or gzipped and written as base64 text (.txt) for a host that only takes text files. #id in the
+// address picks a run. Opened from a folder, most browsers refuse the request and the menu stays hidden.
+let recNext = null, recBusy = 0, recList = [];
+async function loadRecorded(r) {
+  const mine = ++recBusy, name = r.run || r.id;
+  $("recmenu").open = false; $("run").textContent = "Loading run " + name + " …";
+  try {
+    const res = await fetch(r.file); if (!res.ok) throw new Error("HTTP " + res.status);
+    let blob;
+    if (/\.txt$/i.test(r.file)) { const bin = atob((await res.text()).trim()), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); blob = new Blob([u8]); }
+    else blob = await res.blob();
+    if (mine !== recBusy) return;              // another run was picked while this one was on its way
+    recNext = r; await loadFiles([new File([blob], name + "_viewer.json")]); recNext = null;
+    $("note").hidden = false;
+    if (R.rec === r) { setT(Math.floor(R.T / 2)); try { history.replaceState(null, "", "#" + r.id); } catch (e) { /* no history here */ } }
+  } catch (e) { recNext = null; $("note").hidden = false; refreshAll(); note("err", "Couldn't load run " + name + " (" + (e.message || e) + ")."); }
+}
+const recWanted = () => { let h = ""; try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* not a name */ } return recList.find(r => r.id === h); };
+addEventListener("hashchange", () => { const r = recWanted(); if (r && R.rec !== r) loadRecorded(r); });
+
+/* ---------- boot: the first recorded run when there are any, the example otherwise ---------- */
+loadDemo(10);
+fetch("runs/index.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(runs => {
+  if (!Array.isArray(runs) || !runs.length) return;
+  recList = runs; let group = null;
+  for (const r of runs) {
+    if (r.group && r.group !== group) $("recs").append(el("span", "lab", group = r.group));
+    const b = el("button", "rec"); b.type = "button"; b.dataset.id = r.id; b.append(el("b", "", r.title), el("span", "", r.sub || "")); b.onclick = () => loadRecorded(r); $("recs").append(b);
+  }
+  $("recmenu").hidden = false;
+  return loadRecorded(recWanted() || runs[0]);
+}).catch(() => { /* no recorded runs here */ });
+</script>

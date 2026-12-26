@@ -1,0 +1,38 @@
+# t_simultaneous.yaml — four faults, three of them active at the same time on
+# different links; one direction-specific.
+# Checks: both netem changes present at once on their own interfaces only,
+# directional loss touches one interface, random targets avoid occupied links,
+# nothing else changes, router kill freezes all its interfaces.
+name: test-simultaneous
+seed: 2000
+runs: 1
+duration_s: 60
+topology: gabriel/15/0
+
+faults:
+  - kind: loss
+    link: ["2", "7"]
+    start_s: 15
+    duration_s: 30
+    loss_pct: 5.0
+    burst_len: 4
+    direction: 2->7
+  - kind: delay
+    link: ["0", "1"]
+    start_s: 15
+    duration_s: 20
+    extra_delay_ms: 80
+    jitter_ms: 0
+    ramp_s: 0
+    direction: both
+  - kind: congestion
+    link: random
+    start_s: 20
+    duration_s: 15
+    overload: 1.5
+    n_flows: 3
+    proto: udp
+  - kind: router
+    router: random
+    start_s: 45
+    duration_s: 10

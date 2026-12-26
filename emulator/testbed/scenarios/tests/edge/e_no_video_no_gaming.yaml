@@ -1,0 +1,9 @@
+# iperf only: no video or gaming clients -> those dirs must not break anything.
+name: edge-iperf-only
+seed: 9102
+duration_s: 30
+topology: gabriel/15/0
+hosts:
+  servers: {iperf: 1, video: 0, gaming: 0}
+  clients: {iperf: 14, vod: 0, lll: 0, gaming: 0}
+faults: [{kind: link, start_s: 10, duration_s: 10}]

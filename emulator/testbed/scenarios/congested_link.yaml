@@ -1,0 +1,12 @@
+# congested_link.yaml: 60 s on 15 routers, all four applications, one congested link.
+# With this seed the link is on the route of a low-latency live video client, which stalls.
+name: congested-link
+seed: 15
+duration_s: 60
+topology: gabriel/15/0
+hosts:
+  servers: {iperf: 1, video: 1, gaming: 1}
+  clients: {iperf: 8, vod: 2, lll: 3, gaming: 2}
+routers: {queue_packets: 200}
+faults:
+  - {kind: congestion, link: random, start_s: 20, duration_s: 15, proto: udp, direction: both}

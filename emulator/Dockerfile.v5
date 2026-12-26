@@ -1,0 +1,8 @@
+# Thin layer on top of the full v4 image: adds PyYAML for scenario files
+# (testbed/scenario.py). Rebuilding the full image also works because pyyaml
+# is listed in requirements.txt; this just avoids the long build.
+#   docker build -t dtnet-ipm-all:v5 -f Dockerfile.v5 .
+# The published image, ghcr.io/procedurally-generated-human/dtnet:v5, is this
+# image with two labels added (its source repository and a description).
+FROM dtnet-ipm-all:v4
+RUN pip install --no-cache-dir pyyaml==6.0.1

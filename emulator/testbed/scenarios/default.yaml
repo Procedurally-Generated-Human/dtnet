@@ -1,0 +1,111 @@
+# default.yaml — the full scenario schema with every key at its default value.
+#
+# Running this file is the same as running run_exps.py with no file (except
+# runs: below). Delete anything you do not want to change: unspecified keys
+# take these defaults.
+#
+# Value grammar (works for most numeric and choice fields):
+#   literal             topology: gabriel/30/4        start_s: 40
+#   choose one          topology: [gabriel/30/4, gabriel/40/1]      cc: [cubic, bbr]
+#   uniform draw        start_s: {range: [30, 50]}
+#   built-in default    start_s: random     (draws from fault_defaults below)
+#
+# Validate without starting Mininet:   ./run.sh python3 run_exps.py scenarios/default.yaml --check
+
+name: default                 # free text, written to setup/topology.txt and the manifest
+seed: clock                   # integer for reproducible runs; run i uses seed+i-1.  --seed overrides
+runs: 1                       # runs of this scenario back to back.             --runs overrides
+duration_s: 100               # traffic + fault window per run, seconds
+
+topology: random              # TopoHub key, list of keys, or random (= gabriel/15..50/0..9)
+
+links:                        # every link, router to router and host to router, the same in both directions.
+                              #   Each value: 15 = every link | [10, 100] = one of these per link
+                              #   | {range: [10, 20]} = uniform per link, whole numbers when both ends are whole
+  capacity_mbps: {range: [10, 20]}   # Mbit/s, 1 to 1000. Server links take hosts.server_link_mbps instead
+  delay_ms:      {range: [1, 5]}     # one-way, ms, 0 to 500, in steps of 0.1
+
+hosts:
+  server_link_mbps: 100       # capacity of each server's own link. Servers send all the data; on an ordinary
+                              #   10-20 Mbit/s link a server is the bottleneck for all its clients and the queue
+                              #   builds on the server host, which has no AQM. same = drawn like every other link
+  servers:                    # per type: 2 | {range: [1, 3]} = on different routers, whatever the type
+                              #   [12, 30] = one on router 12, one on router 30 | ["h_12_1"] = by host name
+    iperf:  1                 # sends the bulk data to the iperf clients
+    video:  1                 # serves the vod and lll clients
+    gaming: 1                 # runs the gaming sessions
+                              # Shared servers instead: servers: 3 (or a range, or a list). Then every server
+                              #   serves clients of every type. See "Shared servers" in docs/scenario/hosts.md for what that does to gaming.
+  placement:                  # where hosts given as a count go. One word for all hosts, or one per role
+    servers: edge             #   edge = mostly on routers at the rim of the network, few on the routers most
+    clients: edge             #          paths cross: the most central third of the routers gets about 4 % of
+                              #          the hosts, the middle third 26 %, the outer third 70 %
+                              #   uniform = every router is as likely as any other
+                              #   core = the opposite of edge
+    servers_on_dead_ends: true  # false = no server on a router with a single link while another router is free.
+                              #   Everything such a server sends leaves through that one link (docs/scenario/hosts.md, "Placement")
+  clients:                    # per type: 20 | {range: [10, 30]} | [3, 3, 7] | ["h_3_1"] | {weight: [lo, hi]}
+                              #   a count puts each client on a router picked at random (see placement); a router
+                              #   can get several clients or none. 0 disables the type
+    total: routers            # clients of all types together, for the types given as a weight:
+                              #   a number, or routers = as many clients as the topology has routers
+    iperf:  {weight: [8, 12]} # weighted types share the total (minus the types given as counts), each gets >= 1
+    vod:    {weight: [2, 3]}
+    lll:    {weight: [2, 3]}
+    gaming: {weight: [1, 2]}
+  server_of: random           # which server each client uses. random = any server of the client's kind, picked
+                              #   per client from the seed.
+                              #   Or a map: {h_3_1: h_12_1, vod: h_30_1, iperf: [h_12_1, h_31_1], default: random}
+                              #   keys: a client, a client type, or default; values: a server, a list to pick from, random
+                              # Host names: h_<router>_<k> is the k-th host on that router (h_12_1, h_12_2, ...).
+                              #   Only hosts pinned here (by router or by name) can be named elsewhere in the file.
+
+transport:
+  cc: random                  # cubic | bbr | reno | [list] | random | {default: cubic, h_3_1: bbr}
+
+routers:
+  aqm: random                 # pfifo | red | codel | [list] | random | {default: pfifo, "3:7": red, "3:h_3_1": codel}
+                              #   map keys are router:neighbor = the router's interface towards that neighbor
+  ospf_priority: true         # OSPF hellos get their own queue (htb class 5:2) on router-router
+                              #   interfaces so a saturated link cannot drop the adjacency
+  queue_packets: 1000         # packets the data queue of a router interface holds, AQM included. The limits
+                              #   of CoDel and RED below are separate and do not follow it
+  aqm_params:
+    codel: {limit: 1000, target_ms: 5, interval_ms: 100}
+    red:   {limit: 1500000, min: 450000, max: 1350000, avpkt: 1500, burst: 500, bandwidth_mbit: 20}
+
+applications:
+  iperf:
+    on_s:  [5, 15]            # each client alternates on/off periods drawn from these ranges
+    off_s: [1, 2]
+    start_jitter_s: 2
+    port: 5001                # on the client hosts: the server sends, the clients receive (docs/scenario/traffic.md, "Data direction")
+  video:
+    vod: {abr: conventional, max_buffer_s: 60, content: tos, stream_duration_s: 200}
+    lll: {abr: conventional, max_buffer_s: 6,  content: bbb, stream_duration_s: 200}
+    #    abr: conventional | elastic | progressive | logistic | arbiter | bba | lol | [list] | random
+    #         | {default: conventional, h_7_1: arbiter}   per-client map (max_buffer_s takes a map too)
+    #    content: tos (Tears of Steel, 4 s segments) | bbb (Big Buck Bunny, 2 s segments)
+  gaming:
+    base_port: 5100           # each gaming session uses base_port + 10*i .. +2
+
+# faults: random  -> one fault of a random kind (default)
+# faults: none    -> clean run
+# faults: [ ... ] -> an ordered list; see two_faults.yaml. Two faults may not
+#                    overlap in time on the same link (validation error).
+faults: random
+
+fault_defaults:               # used for every fault field left out or set to random
+  start_s:    [30, 50]
+  duration_s: [10, 20]
+  direction_weights: [2, 1, 1]          # both : node1->node2 : node2->node1
+  loss:       {loss_pct: [1.0, 5.0], burst_len: [4, 16], duration_s: [30, 50]}  # loss faults last >= 30 s
+  delay:      {extra_delay_ms: [50, 200], jitter_frac: [0.0, 0.2], ramp_s: [0, 0, 5]}
+  flap:       {down_s: [1.0, 3.0], up_s: [3.0, 8.0], jitter: 0.3}
+  congestion: {overload: [1.3, 2.0], n_flows: [2, 6], udp_prob: 0.75}
+
+logging:
+  tc_interval_s: 0.1          # tc qdisc/class snapshots per interface
+  ss_interval_s: 0.1          # ss -ti snapshots per host. Known limit: one ss sweep takes ~100 ms, so values
+                              #   below 0.1 are accepted but realise ~100 ms anyway (measured 2026-12-02 on 25 nodes)
+  traceroute_interval_s: 2.0  # path probes, run on the host that sends each flow's data (server -> client)

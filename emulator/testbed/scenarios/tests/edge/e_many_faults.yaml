@@ -1,0 +1,19 @@
+# ten faults, most overlapping in time on distinct random links; extreme parameters.
+name: edge-many-faults
+seed: 9105
+duration_s: 60
+topology: gabriel/15/0
+hosts:
+  servers: {iperf: [0], video: [1], gaming: [2]}
+  placement: uniform          # clients on many routers: the congestion fault needs a host on both ends of a free link
+faults:
+  - {kind: flap, start_s: 5, duration_s: 40, down_s: 0.3, up_s: 0.3, jitter: 0.0}
+  - {kind: flap, start_s: 5, duration_s: 40, down_s: 0.3, up_s: 0.3, jitter: 0.0}
+  - {kind: flap, start_s: 6, duration_s: 40, down_s: 0.1, up_s: 0.1, jitter: 0.9}
+  - {kind: loss, start_s: 5, duration_s: 30, loss_pct: 50, burst_len: 1}
+  - {kind: loss, start_s: 5, duration_s: 30, loss_pct: 0.01, burst_len: 1000}
+  - {kind: delay, start_s: 5, duration_s: 30, extra_delay_ms: 5000, jitter_ms: 4000, ramp_s: 1, queue_limit: 1}
+  - {kind: delay, start_s: 5, duration_s: 2, extra_delay_ms: 1, jitter_ms: 0, ramp_s: 2}
+  - {kind: router, start_s: 7, duration_s: 20, include_hosts: true}
+  - {kind: congestion, link: busiest, start_s: 8, duration_s: 20, overload: 5.0, n_flows: 64, proto: tcp}
+  - {kind: link, start_s: 50, duration_s: 10}

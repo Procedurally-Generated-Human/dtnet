@@ -1,0 +1,18 @@
+# t_abr_map.yaml — per-client ABR / buffer maps. Checks: each goDASH client
+# config carries its own ABR and buffer; scenario_resolved.yaml keeps the map.
+name: test-abr-map
+seed: 7000
+runs: 1
+duration_s: 30
+topology: gabriel/15/0
+
+hosts:
+  servers: [0, 1]
+  clients: {iperf: 2, vod: ["h_7_1", "h_12_1"], lll: ["h_5_1", "h_9_1"], gaming: 0}
+
+applications:
+  video:
+    vod: {abr: {default: bba, h_12_1: arbiter}, max_buffer_s: {default: 60, h_12_1: 30}}
+    lll: {abr: [elastic, logistic]}            # drawn per client; pinned as a map if they differ
+
+faults: none

@@ -1,0 +1,28 @@
+/* The panel that invites the reader into the run viewer, and the larger button it uses. */
+.dt-hero {
+  margin: 1.6em 0;
+  border: 1px solid var(--md-primary-fg-color);
+  border-radius: .6rem;
+  overflow: hidden;
+  background: var(--md-code-bg-color);
+  box-shadow: 0 .4rem 1.4rem rgba(0, 0, 0, .12);
+}
+.md-typeset .dt-hero > p { margin: 0; }
+.md-typeset .dt-hero img { display: block; width: 100%; }
+.dt-hero__text { padding: .8rem 1.2rem 1rem; text-align: center; }
+.md-typeset .dt-hero__text p { margin: 0 0 .5rem; }
+.md-typeset .dt-hero__text p:last-child { margin-bottom: 0; }
+.md-typeset .dt-hero__text p.dt-hero__title { font-size: 1.25rem; font-weight: 700; line-height: 1.25; margin-bottom: .15rem; }
+.md-typeset .md-button.dt-big {
+  font-size: .85rem;
+  padding: .75em 1.7em;
+  margin: .2rem .3rem;
+  box-shadow: 0 .25rem .8rem rgba(0, 0, 0, .18);
+  transition: transform .15s, box-shadow .15s;
+}
+.md-typeset .md-button.dt-big:hover { transform: translateY(-1px); box-shadow: 0 .4rem 1.1rem rgba(0, 0, 0, .24); }
+.md-typeset .md-button .twemoji { vertical-align: -.15em; margin-right: .25em; }
+@media (prefers-reduced-motion: reduce) { .md-typeset .md-button.dt-big { transition: none; } }
+
+/* Never split the name in a table's first column (a fault kind, a key, a file) across lines. */
+.md-typeset table:not([class]) td:first-child { white-space: nowrap; }

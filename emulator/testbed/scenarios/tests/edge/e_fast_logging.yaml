@@ -1,0 +1,7 @@
+# logging at 20 Hz on a 25-node topology, traceroute every 0.5 s.
+name: edge-fast-logging
+seed: 9110
+duration_s: 40
+topology: gabriel/25/0
+logging: {tc_interval_s: 0.05, ss_interval_s: 0.05, traceroute_interval_s: 0.5}
+faults: random

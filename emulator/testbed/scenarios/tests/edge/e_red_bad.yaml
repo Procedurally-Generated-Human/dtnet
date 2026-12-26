@@ -1,0 +1,9 @@
+# red min > max: tc must refuse -> the run must fail cleanly at the cc/aqm stage.
+name: edge-red-bad
+seed: 9108
+duration_s: 20
+topology: gabriel/15/0
+routers:
+  aqm: red
+  aqm_params: {red: {min: 2000000, max: 1000}}
+faults: none

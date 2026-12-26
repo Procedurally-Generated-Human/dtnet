@@ -1,0 +1,12 @@
+# 50 nodes, six random faults of random kinds in the same window.
+name: edge-big-many
+seed: 9111
+duration_s: 60
+topology: gabriel/50/0
+faults:
+  - {kind: random, start_s: {range: [10, 20]}, duration_s: {range: [10, 30]}}
+  - {kind: random, start_s: {range: [10, 20]}, duration_s: {range: [10, 30]}}
+  - {kind: random, start_s: {range: [10, 20]}, duration_s: {range: [10, 30]}}
+  - {kind: random, start_s: {range: [10, 20]}, duration_s: {range: [10, 30]}}
+  - {kind: random, start_s: {range: [10, 20]}, duration_s: {range: [10, 30]}}
+  - {kind: random, start_s: {range: [10, 20]}, duration_s: {range: [10, 30]}}

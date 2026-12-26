@@ -1,0 +1,59 @@
+<svg class="dg" viewBox="0 0 720 138" role="img" aria-labelledby="dg-tl-t dg-tl-d" xmlns="http://www.w3.org/2000/svg">
+<title id="dg-tl-t">The stages of a run</title>
+<desc id="dg-tl-d">A run goes through six stages: check the scenario, build the network, wait for routing while the loggers start, start the traffic, run from run_start to run_end with the faults at their scheduled times, and convert the logs to CSV. Logging covers everything from the wait for routing to the end of the run.</desc>
+<style>
+.dg{display:block;width:100%;height:auto;max-width:720px;margin:1.2em auto}
+.dg text{font-family:inherit;font-size:12.5px;fill:var(--md-default-fg-color--light)}
+.dg text.t{font-size:14px;font-weight:700;fill:var(--md-default-fg-color)}
+.dg text.m{font-size:11.5px}
+.dg text.k{font-family:var(--md-code-font-family,monospace);font-size:11.5px;fill:var(--md-typeset-a-color);font-weight:700}
+.dg .box{fill:var(--md-default-bg-color);stroke:var(--md-default-fg-color--lighter);stroke-width:1}
+.dg .zone{fill:var(--md-code-bg-color);stroke:var(--md-default-fg-color--lightest);stroke-width:1}
+.dg .hl{fill:var(--md-default-bg-color);stroke:var(--md-typeset-a-color);stroke-width:1.75}
+.dg .ic{fill:none;stroke:var(--md-typeset-a-color);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dg .nd{fill:none;stroke:var(--md-default-fg-color);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dg .lk{stroke:var(--md-default-fg-color--lighter);stroke-width:2;fill:none}
+.dg .lk.cut{stroke:#d9423a;stroke-dasharray:3 4}
+.dg .zap{fill:none;stroke:#d9423a;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.dg .arr{stroke:var(--md-default-fg-color--light);stroke-width:1.5;fill:none}
+.dg .ah{fill:var(--md-default-fg-color--light)}
+.dg .disc{fill:var(--md-default-bg-color);stroke:none}
+.dg .seg{fill:var(--md-default-bg-color);stroke:var(--md-default-fg-color--lighter);stroke-width:1}
+.dg .seg.run{stroke:var(--md-typeset-a-color);stroke-width:1.75}
+.dg .flt{fill:#d9423a;opacity:.16}
+.dg .dn{fill:#d9423a;opacity:.75}
+.dg .ax{stroke:var(--md-default-fg-color--lighter);stroke-width:1}
+.dg .mk{stroke:var(--md-typeset-a-color);stroke-width:1.75}
+.dg .br{stroke:var(--md-default-fg-color--light);stroke-width:1.25;fill:none}
+</style>
+<rect class="seg " x="6" y="6" width="94" height="62" rx="7"/>
+<svg class="ic" x="16" y="17" width="18" height="18" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+<text class="t" x="40" y="31">Check</text>
+<text class="s" x="17" y="52">the scenario</text>
+<rect class="seg " x="104" y="6" width="94" height="62" rx="7"/>
+<svg class="ic" x="114" y="17" width="18" height="18" viewBox="0 0 24 24"><rect width="6" height="6" x="16" y="16" rx="1"/><rect width="6" height="6" x="2" y="16" rx="1"/><rect width="6" height="6" x="9" y="2" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/></svg>
+<text class="t" x="138" y="31">Build</text>
+<text class="s" x="115" y="52">the network</text>
+<rect class="seg " x="202" y="6" width="136" height="62" rx="7"/>
+<svg class="ic" x="212" y="17" width="18" height="18" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+<text class="t" x="236" y="31">Converge</text>
+<text class="s" x="213" y="52">routing, loggers on</text>
+<rect class="seg " x="342" y="6" width="84" height="62" rx="7"/>
+<svg class="ic" x="352" y="17" width="18" height="18" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>
+<text class="t" x="376" y="31">Traffic</text>
+<text class="s" x="353" y="52">starts</text>
+<rect class="seg run" x="430" y="6" width="176" height="62" rx="7"/>
+<svg class="ic" x="440" y="17" width="18" height="18" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/></svg>
+<text class="t" x="464" y="31">Run</text>
+<text class="s" x="441" y="52">faults on schedule</text>
+<rect class="seg " x="610" y="6" width="108" height="62" rx="7"/>
+<svg class="ic" x="620" y="17" width="18" height="18" viewBox="0 0 24 24"><path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18"/></svg>
+<text class="t" x="644" y="31">Convert</text>
+<text class="s" x="621" y="52">logs to CSV</text>
+<path class="mk" d="M428 70V80"/>
+<text class="k" x="428" y="92" text-anchor="middle">run_start</text>
+<path class="mk" d="M608 70V80"/>
+<text class="k" x="608" y="92" text-anchor="middle">run_end</text>
+<path class="br" d="M202 109v5H608v-5"/>
+<text class="s" x="405.0" y="131" text-anchor="middle">everything is logged</text>
+</svg>

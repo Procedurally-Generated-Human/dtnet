@@ -1,0 +1,19 @@
+# t_concurrent.yaml — four faults fired in the same instant, three of them on
+# links of router 4 (4<->6, 4<->10, 4<->12). Exercises the node-command lock:
+# without it Mininet's node.cmd() collides ("concurrent poll() invocation").
+# Checks: no *_error events, every flap cycle has a cut and a restore, the
+# loss netem lands on 4<->12 while the flaps toggle the other two links.
+name: test-concurrent
+seed: 5000
+runs: 1
+duration_s: 40
+topology: gabriel/15/0
+
+hosts:
+  servers: {iperf: [1], video: [2], gaming: [3]}            # keep servers off routers 4, 6, 10, 12, 8
+
+faults:
+  - {kind: flap, link: ["4", "6"],  start_s: 10, duration_s: 14, down_s: 1.5, up_s: 2.0, jitter: 0.0, seed: 1}
+  - {kind: flap, link: ["4", "10"], start_s: 10, duration_s: 14, down_s: 1.5, up_s: 2.0, jitter: 0.0, seed: 2}
+  - {kind: loss, link: ["4", "12"], start_s: 10, duration_s: 30, loss_pct: 5.0, burst_len: 4, direction: both}
+  - {kind: router, router: "8", start_s: 10, duration_s: 6}

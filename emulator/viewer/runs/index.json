@@ -1,0 +1,23 @@
+[
+ {
+  "id": "first-run",
+  "run": "2026-12-13-04-11-53",
+  "file": "runs/first-run.json.gz",
+  "title": "15 routers, a link flap and a router down",
+  "sub": "14 clients · 48 s · scenarios/first_run.yaml"
+ },
+ {
+  "id": "six-faults",
+  "run": "2026-12-08-18-52-23",
+  "file": "runs/six-faults.json.gz",
+  "title": "50 routers, six faults",
+  "sub": "50 clients · 92 s · link down, delay, congestion, router down"
+ },
+ {
+  "id": "congested-link",
+  "run": "2026-12-24-18-57-48",
+  "file": "runs/congested-link.json.gz",
+  "title": "15 routers, a congested link",
+  "sub": "15 clients · 60 s · scenarios/congested_link.yaml"
+ }
+]

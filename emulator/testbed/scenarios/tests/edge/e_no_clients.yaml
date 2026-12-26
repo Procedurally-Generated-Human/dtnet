@@ -1,0 +1,9 @@
+# accepted by validation: servers only, nothing to measure.
+name: edge-no-clients
+seed: 9104
+duration_s: 15
+topology: gabriel/15/0
+hosts:
+  servers: {iperf: 1, video: 1, gaming: 1}
+  clients: {iperf: 0, vod: 0, lll: 0, gaming: 0}
+faults: random

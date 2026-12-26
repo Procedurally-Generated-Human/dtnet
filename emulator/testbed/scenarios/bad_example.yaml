@@ -1,0 +1,40 @@
+# bad_example.yaml — deliberately wrong, to show what validation reports.
+#   python3 run_exps.py scenarios/bad_example.yaml --check
+name: broken
+seed: 7
+duration_s: 60
+topology: gabriel/15/0
+
+hosts:
+  servers: {iperf: 1, video: 0}   # the vod and lll clients below need a video server
+  clients:
+    total: 10
+    iperf: 9                   # 9 + 2 + at least 1 for the weighted type is more than total
+    vod: ["h_3_1", "h_99_1"]   # router 99 does not exist
+    lll: {weight: [1, 2]}
+    gaming: 0
+  server_of: {h_4_1: h_0_1}    # neither host is pinned in this file
+
+transport:
+  cc: [cubic, vegas]           # vegas is not available
+
+routers:
+  aqm: {default: pfifo, "3:9": red}   # 3 and 9 are not neighbours
+
+faults:
+  - kind: congestoin           # typo
+    link: ["2", "7"]
+  - kind: loss
+    link: ["2", "17"]          # no such link
+    start_s: 30
+    duration_s: 40             # 30 + 40 > 60
+    loss_pct: 150
+  - kind: delay
+    link: ["2", "7"]
+    start_s: 20
+    duration_s: 10
+  - kind: flap
+    link: ["7", "2"]           # same link as the delay fault, overlapping in time
+    start_s: 25
+    duration_s: 10
+    speed: fast                # not a flap parameter

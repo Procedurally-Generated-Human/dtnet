@@ -1,0 +1,106 @@
+# Documentation site for dtnet. Pages are the Markdown files under docs/.
+#
+#   pip install zensical
+#   python3 tools/prebuild.py   # the llms files and the copy of the run viewer
+#   zensical serve        # live preview at http://localhost:8000
+#   zensical build        # static site in site/
+#
+# The site is published to GitHub Pages by .github/workflows/docs.yml.
+
+[project]
+site_name = "dtnet"
+site_description = "A network emulator for labelled, cross-layer data: real applications over a routed IP network, faults on a schedule, logs of the network, transport and application layers on a common clock, and a viewer that replays every run in the browser."
+site_url = "https://procedurally-generated-human.github.io/dtnet/"
+extra_css = ["stylesheets/extra.css"]
+repo_url = "https://github.com/Procedurally-Generated-Human/dtnet"
+repo_name = "Procedurally-Generated-Human/dtnet"
+edit_uri = "edit/main/docs/"
+
+nav = [
+  { "Home" = "index.md" },
+  { "Datasets" = "datasets.md" },
+  { "Getting started" = [
+    { "Install" = "get-started/install.md" },
+    { "Your first run" = "get-started/first-run.md" },
+    { "Visualise the run" = "get-started/view-run.md" },
+  ] },
+  { "Designing a scenario" = [
+    { "The scenario file" = "scenario/overview.md" },
+    { "Topology and links" = "scenario/topology.md" },
+    { "Hosts" = "scenario/hosts.md" },
+    { "Traffic" = "scenario/traffic.md" },
+    { "Faults" = "scenario/faults.md" },
+    { "Batches and seeds" = "run/batches.md" },
+  ] },
+  { "Run viewer" = [
+    { "Viewer options" = "viewer/options.md" },
+  ] },
+  { "Using the data" = [
+    { "The run folder" = "data/run-folder.md" },
+    { "Analyse a run in Python" = "data/analysis.md" },
+    { "Graph snapshots" = "data/snapshots.md" },
+  ] },
+  { "Reference" = [
+    { "Command line" = "reference/cli.md" },
+    { "Troubleshooting" = "run/troubleshooting.md" },
+  ] },
+]
+
+[project.theme]
+# "classic" is the Material for MkDocs look. Remove this line for Zensical's newer look.
+variant = "classic"
+language = "en"
+features = [
+  "content.code.copy",
+  "content.code.select",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+# Example scenario files are pulled into the pages from the code tree, so the
+# docs always show the files that ship with the emulator.
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true

@@ -1,0 +1,11 @@
+**/output
+**/test_R?
+example
+sender_log_file?
+voipclients
+config/configure.json
+urls/**
+caddy-config/TestbedTCP/**
+access.log
+__pycache__
+*.DS_Store

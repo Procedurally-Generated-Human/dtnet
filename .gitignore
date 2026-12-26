@@ -1,0 +1,25 @@
+# large third-party sources and media
+emulator/libraries/
+emulator/webroot/
+# experiment data (symlinks into ../dtnet-data) and datasets
+emulator/testbed/network_data
+emulator/testbed/snapshots
+emulator/testbed/snapshots_trimmed
+emulator/testbed/4G-dataset/
+emulator/testbed/5G-dataset/
+emulator/testbed/training_results/
+emulator/testbed/htdocs/
+emulator/testbed/output/
+# stale upstream goDASHbed repo, kept for reference
+emulator/testbed/.git-godashbed-upstream/
+# python
+__pycache__/
+*.pyc
+# documentation: the built site, and what tools/prebuild.py generates (the llms files, the copy of the run viewer)
+site/
+docs/llms.txt
+docs/llms-full.txt
+docs/viewer/app/
+# local tool state
+.claude/
+.cache/

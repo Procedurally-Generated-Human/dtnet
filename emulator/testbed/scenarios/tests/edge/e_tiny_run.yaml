@@ -1,0 +1,6 @@
+# 5 s run: shorter than the traffic setup itself. Must still finish and log.
+name: edge-tiny-run
+seed: 9101
+duration_s: 5
+topology: gabriel/15/0
+faults: none

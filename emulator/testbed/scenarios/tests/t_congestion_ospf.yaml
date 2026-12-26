@@ -1,0 +1,22 @@
+# t_congestion_ospf.yaml — one long congestion fault on the busiest link.
+# With routers.ospf_priority (default true) the target interface must stay
+# saturated for the whole window; with it set to false the OSPF adjacency
+# drops under the full queue and the link alternates saturated / idle.
+name: test-congestion-ospf
+seed: 6000
+runs: 1
+duration_s: 70
+topology: gabriel/15/0
+
+transport: {cc: cubic}
+routers: {aqm: pfifo}
+
+faults:
+  - kind: congestion
+    link: busiest
+    start_s: 20
+    duration_s: 35
+    overload: 1.8
+    n_flows: 4
+    proto: udp
+    direction: both

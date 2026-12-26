@@ -1,0 +1,16 @@
+# fault_dataset.yaml: 200 runs of 90 s, each on a new network with one fault.
+name: fault-dataset
+seed: 1000
+runs: 200
+duration_s: 90
+topology: random                    # one of 80 networks of 15 to 50 routers, per run
+hosts:
+  servers: {iperf: 1, video: 1, gaming: 0}
+  clients: {iperf: 4, vod: 8, lll: 0, gaming: 0}
+transport: {cc: [cubic, bbr]}       # one of the two, per host
+faults:
+  - kind: [loss, delay, link]       # one of the three, per run
+    link: random                    # a link that carries traffic
+    start_s: {range: [30, 40]}
+fault_defaults:
+  duration_s: [10, 30]              # link down and delay; a loss fault lasts 30 to 50 s

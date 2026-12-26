@@ -1,0 +1,10 @@
+# goDASH streams end long before the run does; buffers of 1 s.
+name: edge-short-streams
+seed: 9109
+duration_s: 60
+topology: gabriel/15/0
+applications:
+  video:
+    vod: {abr: random, max_buffer_s: 1, stream_duration_s: 20}
+    lll: {abr: random, max_buffer_s: 1, stream_duration_s: 10}
+faults: none

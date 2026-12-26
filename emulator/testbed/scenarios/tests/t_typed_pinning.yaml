@@ -1,0 +1,29 @@
+# t_typed_pinning.yaml — servers per type, every host pinned, no faults.
+# Checks: two servers of one type (iperf on routers 0 and 4; video twice on
+# router 1), each client fed only by a server of its kind, server_of by client
+# and by client type, a client on its server's own router (h_2_2), a client
+# next to a server of another type (h_0_2).
+name: test-typed-pinning
+seed: 1100
+runs: 1
+duration_s: 40
+topology: gabriel/15/0
+
+hosts:
+  servers:
+    iperf:  [0, 4]             # h_0_1, h_4_1
+    video:  ["h_1_1", 1]       # h_1_1 and the next free number on router 1: h_1_2
+    gaming: [2]                # h_2_1
+  clients:
+    iperf:  [3, 3, 5, 9]       # h_3_1, h_3_2, h_5_1, h_9_1
+    vod:    [6, 0]             # h_6_1, h_0_2
+    lll:    [7, 10]            # h_7_1, h_10_1
+    gaming: [8, 2]             # h_8_1, h_2_2
+  server_of:
+    h_3_1: h_4_1
+    h_3_2: h_0_1
+    vod: h_1_2                 # both vod clients use the second video server
+    lll: [h_1_1, h_1_2]        # each lll client picks one of the two
+    default: random            # the others: any server of their kind
+
+faults: none

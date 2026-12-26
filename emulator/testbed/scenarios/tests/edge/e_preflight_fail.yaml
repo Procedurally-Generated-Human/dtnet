@@ -1,0 +1,11 @@
+# congestion on a link that cannot be congested from its hosts (router 2 only has a server on it):
+# preflight must reject before Mininet starts.
+name: edge-preflight-fail
+seed: 4242
+runs: 2
+duration_s: 20
+topology: gabriel/15/0
+hosts:
+  servers: [2]
+  clients: {iperf: [7, 7, 3], vod: 0, lll: 0, gaming: 0}
+faults: [{kind: congestion, link: ["2", "7"], start_s: 5, duration_s: 10}]

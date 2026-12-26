@@ -1,0 +1,24 @@
+# t_random_three.yaml — three random-kind faults in the same window, three
+# runs over a list of topologies, mixed random/choice settings.
+# Checks: the three faults land on disjoint links in every run, random kinds
+# vary with the seed, topology is drawn from the list, batch summary has 3 rows.
+name: test-random-three
+seed: 4000
+runs: 3
+duration_s: 50
+topology: [gabriel/15/0, gabriel/20/1, gabriel/25/2]
+
+hosts:
+  clients: {iperf: {weight: [6, 8]}, vod: {weight: [1, 2]}, lll: 1, gaming: 1}
+
+transport: {cc: [cubic, bbr]}
+routers: {aqm: [pfifo, codel]}
+
+applications:
+  video:
+    vod: {abr: random, max_buffer_s: {range: [20, 60]}, content: tos}
+
+faults:
+  - {kind: random, start_s: 20, duration_s: 15}
+  - {kind: random, start_s: 20, duration_s: 15}
+  - {kind: random, start_s: 20, duration_s: 15}

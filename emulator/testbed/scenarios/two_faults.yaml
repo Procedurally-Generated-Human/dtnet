@@ -1,0 +1,46 @@
+# two_faults.yaml — a pinned topology with two faults in sequence.
+# Everything not listed here takes the value from scenarios/default.yaml.
+
+name: loss-then-congestion
+seed: 4242
+runs: 1
+duration_s: 100
+
+topology: gabriel/15/0
+
+hosts:
+  servers:                     # pinned by router; the hosts are named after it
+    iperf:  [0]                # h_0_1
+    video:  [1]                # h_1_1
+    gaming: [1]                # h_1_2: a second host on router 1
+  clients:
+    iperf:  {weight: [8, 12]}  # the rest of the 15 clients (total: routers), on routers picked at random
+    vod:    [2, 2]             # two VoD clients, both on router 2: h_2_1 and h_2_2
+    lll:    1
+    gaming: 1
+
+transport:
+  cc: {default: cubic, h_2_1: bbr, h_2_2: bbr}   # only hosts pinned above can be named here
+
+routers:
+  aqm: {default: pfifo, "2:7": codel, "7:2": codel}
+
+applications:
+  video:
+    vod: {abr: [conventional, arbiter], max_buffer_s: 60, content: tos}
+
+faults:
+  - kind: loss                 # bursty loss on the 2<->7 link, both directions
+    link: ["2", "7"]
+    start_s: 20
+    duration_s: 30             # loss faults last >= 30 s (enough bursts to realise loss_pct)
+    loss_pct: 3.0
+    burst_len: 8
+    direction: both
+  - kind: congestion           # then flood the busiest link that is free at that time
+    link: busiest
+    start_s: 55
+    duration_s: 20
+    overload: 1.6
+    n_flows: 4
+    proto: udp

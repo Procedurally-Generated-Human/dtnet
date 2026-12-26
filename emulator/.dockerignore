@@ -1,0 +1,20 @@
+# keep the build context small: Dockerfile, start.sh, requirements*.txt
+# and the goDASH fork source (built inside the image)
+*
+!Dockerfile
+!start.sh
+!requirements.txt
+!requirements-lock.txt
+!webroot
+webroot/*/x264/*/DASH_Files/main/3840x2160
+webroot/bulk
+webroot/bulk_files
+webroot/index.html
+webroot/index.nginx-debian.html
+webroot/server.log
+**/index.html?*
+**/index.html.tmp
+!libraries/godash
+libraries/godash/godash
+libraries/godash/logs
+libraries/godash/http/certs/old

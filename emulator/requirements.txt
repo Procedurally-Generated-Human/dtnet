@@ -1,0 +1,8 @@
+pandas
+numpy
+matplotlib
+Quart
+quart-trio
+trio
+hypercorn[h3]
+pyyaml

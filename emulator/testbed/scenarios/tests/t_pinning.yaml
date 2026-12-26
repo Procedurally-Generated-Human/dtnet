@@ -1,0 +1,49 @@
+# t_pinning.yaml — every knob pinned to a non-default value, no faults.
+# Checks: hosts and their routers, several hosts on one router (router 3 has
+# three clients, router 0 a server and a client of it), each client's server,
+# two servers that each serve bulk, video and gaming clients, cc per host,
+# AQM per interface (+ params), goDASH abr/buffer/content, iperf schedule/port,
+# gaming port, logging intervals.
+name: test-pinning
+seed: 1000
+runs: 1
+duration_s: 40
+topology: gabriel/15/0
+
+hosts:
+  servers: ["h_0_1", "h_1_1"]
+  clients:
+    iperf:  ["h_3_1", "h_3_2", "h_4_1", "h_5_1"]
+    vod:    ["h_6_1", "h_3_3"]
+    lll:    ["h_7_1"]
+    gaming: ["h_8_1", "h_0_2"]
+  server_of:
+    h_3_1: h_0_1
+    h_3_2: h_1_1
+    h_4_1: h_1_1
+    h_5_1: h_0_1
+    h_6_1: h_0_1
+    h_3_3: h_1_1
+    h_7_1: h_1_1
+    h_8_1: h_1_1
+    h_0_2: h_0_1          # a client on its server's own router
+
+transport:
+  cc: {default: reno, h_3_1: bbr, h_4_1: cubic}
+
+routers:
+  aqm: {default: red, "0:1": codel, "1:0": pfifo, "5:h_5_1": codel, "3:h_3_2": pfifo}
+  aqm_params:
+    codel: {limit: 800, target_ms: 10, interval_ms: 50}
+    red:   {limit: 1000000, min: 300000, max: 900000, avpkt: 1500, burst: 300, bandwidth_mbit: 20}
+
+applications:
+  iperf: {on_s: [3, 4], off_s: [1, 1], start_jitter_s: 0, port: 5201}
+  video:
+    vod: {abr: bba, max_buffer_s: 20, content: bbb, stream_duration_s: 150}
+    lll: {abr: arbiter, max_buffer_s: 8, content: tos, stream_duration_s: 150}
+  gaming: {base_port: 6000}
+
+faults: none
+
+logging: {tc_interval_s: 0.5, ss_interval_s: 0.3, traceroute_interval_s: 4.0}

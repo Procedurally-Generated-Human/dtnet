@@ -1,0 +1,7 @@
+# the heaviest valid Gilbert-Elliott loss with burst_len 1 (p = 0.82): 45 % both ways on the busiest link for 30 s.
+# (loss_pct 100 is rejected: use kind: link for a blackout.)
+name: edge-loss-max
+seed: 9107
+duration_s: 70
+topology: gabriel/15/0
+faults: [{kind: loss, link: busiest, start_s: 15, duration_s: 30, loss_pct: 45, burst_len: 1, direction: both}]

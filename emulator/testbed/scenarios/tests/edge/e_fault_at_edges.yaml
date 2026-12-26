@@ -1,0 +1,10 @@
+# faults at t=0, ending exactly at the run end, and a flap whose down time exceeds its duration.
+name: edge-fault-timing
+seed: 9106
+duration_s: 20
+topology: gabriel/15/0
+faults:
+  - {kind: delay, link: ["2", "7"], start_s: 0, duration_s: 5, extra_delay_ms: 50}
+  - {kind: link, link: ["0", "1"], start_s: 19, duration_s: 1}
+  - {kind: flap, link: ["3", "13"], start_s: 10, duration_s: 10, down_s: 50, up_s: 50, jitter: 0}
+  - {kind: router, router: "8", start_s: 19.5, duration_s: 0.5}
