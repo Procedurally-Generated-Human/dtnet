@@ -5,7 +5,7 @@ over it, injects faults at scheduled times, and logs the queues, the TCP
 connections and the applications. The output is labelled cross-layer data for
 analysis and model training.
 
-**[Documentation](https://procedurally-generated-human.github.io/dtnet/)** · **[Watch a recorded run in your browser](https://procedurally-generated-human.github.io/dtnet/viewer/app/index.html#six-faults)**
+**[Documentation](https://procedurally-generated-human.github.io/dtnet/)** · **[Watch a recorded run in your browser](https://procedurally-generated-human.github.io/dtnet/viewer/app/index.html#six-faults)** · **[Datasets](https://procedurally-generated-human.github.io/dtnet/datasets/)**
 
 [![The run viewer showing an emulated network of 50 routers with six faults in place](docs/assets/viewer-map.png)](https://procedurally-generated-human.github.io/dtnet/viewer/app/index.html#six-faults)
 
@@ -20,6 +20,7 @@ analysis and model training.
 - **Data.** Every interface, TCP connection, route and application, as
   time-aligned CSV files and as temporal graphs.
 - **Run viewer.** A web page that plays a run back on the network map.
+- **Datasets.** Two ready-made datasets of 100 runs each, one of normal traffic and one with 400 labelled faults.
 
 ## Quick start
 

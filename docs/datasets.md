@@ -17,20 +17,33 @@ so a model can be trained on one and tested on the other.
     100 runs of 100 s, no faults. Everything that changes comes from the
     traffic.
 
-    [Details](#dtnet-normal) · Download: coming soon
+    [Details](#dtnet-normal) · [Download](https://github.com/Procedurally-Generated-Human/dtnet/releases/download/datasets-v1/dtnet-normal.tar.gz) (740 MB)
 
 -   :lucide-zap: **dtnet-faulty**
 
     100 runs of 100 s, four faults per run: link cuts, congestion or extra
     delay, and a link flap.
 
-    [Details](#dtnet-faulty) · Download: coming soon
+    [Details](#dtnet-faulty) · [Download](https://github.com/Procedurally-Generated-Human/dtnet/releases/download/datasets-v1/dtnet-faulty.tar.gz) (580 MB)
 
 </div>
 
-!!! note "Not published yet"
-    The download links will be added here when the datasets are released.
-    Compressed, dtnet-normal is about 760 MB and dtnet-faulty about 550 MB.
+## Download
+
+Both datasets are files of the
+[datasets release](https://github.com/Procedurally-Generated-Human/dtnet/releases/tag/datasets-v1) on GitHub.
+
+```bash
+curl -LO https://github.com/Procedurally-Generated-Human/dtnet/releases/download/datasets-v1/dtnet-normal.tar.gz
+curl -LO https://github.com/Procedurally-Generated-Human/dtnet/releases/download/datasets-v1/dtnet-faulty.tar.gz
+tar -xzf dtnet-normal.tar.gz
+tar -xzf dtnet-faulty.tar.gz
+```
+
+| Dataset | Download | Unpacked |
+|---|---|---|
+| dtnet-normal | 740 MB | 5.2 GB |
+| dtnet-faulty | 580 MB | 4.0 GB |
 
 ## What both have in common
 
